@@ -4,7 +4,8 @@ Data: 2026-12-04. Desenho: `2026-12-04-maquina-remota-design.md`. Bancada e rote
 
 Bancada: contêiner `node:22-bookworm` arm64 (Colima, Mac Apple Silicon) com sshd, usuário `gt`, só as
 bibliotecas do `.deb` do app; daemon do código desta branch (`out/` gerado no Mac, Electron 44.4.5 arm64).
-A máquina x64 de verdade roda `scripts/remoto/rig/validar-runtime-x64.sh` (AppImage da release 0.8.2).
+A máquina x64 de verdade (`weboption01`, Ubuntu 24.04.5 LTS, x86_64, rede local da WebOption) rodou
+`scripts/remoto/rig/validar-runtime-x64.sh` com a AppImage da release 0.8.2.
 
 ## Premissas
 
@@ -14,9 +15,9 @@ A máquina x64 de verdade roda `scripts/remoto/rig/validar-runtime-x64.sh` (AppI
 | P2 | Socket Unix repassado pelo mestre (`-O forward`) a partir do macOS | **confirmada** | `ssh -S ~/.gtr/c.ctl -O forward -L ~/.gtr/daemon.sock:/home/gt/.gt-misael/daemon.sock` → `hello` = `{"ok":true,"protocolVersion":2,…}` | README, passo 3 |
 | P3 | Sessão e daemon sobrevivem à queda do SSH; o `attach` devolve o que aconteceu no intervalo | **confirmada** | laço `tique-1…30`; túnel caído aos ~5 s; daemon e `sleep` do painel vivos; túnel de volta aos ~20 s → retrato contém `tique-20` | README, passo 6 |
 | P4 | Números do retrato e da digitação | **confirmada** | tabela abaixo | README, passo 8 |
-| P5 | Daemon roda da AppImage x64 extraída, só com as bibliotecas | **pendente** | depende da máquina x64; o script foi ensaiado de ponta a ponta no contêiner com o runtime local | `validar-runtime-x64.sh` |
-| P6 | Daemon iniciado por SSH com shell de login enxerga `claude` e `gh` | **confirmada no contêiner** (falta a máquina real, com `claude` e `gh` instalados) | com `bash -lc`: `PATH=/home/gt/.local/bin:/usr/local/bin:/usr/bin:/bin:…`; por `ssh host 'sh -c …'` sem login: `PATH=/usr/local/bin:/usr/bin:/bin:/usr/games` (o padrão do sshd). O painel achou `~/.local/bin/claude-falso` nos dois casos, porque o terminal abre shell de login: o que importa é o PATH do próprio daemon (git, `gh` e o que mais ele rodar direto). O script x64 mede os dois (`P6` no painel, `P6-daemon` no PATH do daemon) | README, passo 5 |
-| P7 | Daemon continua vivo depois que a última sessão SSH do usuário fecha | **pendente** | depende de systemd-logind (o contêiner não tem) | `validar-runtime-x64.sh --depois` |
+| P5 | Daemon roda da AppImage x64 extraída, só com as bibliotecas | **confirmada** | máquina `weboption01` (Ubuntu 24.04.5, x86_64): AppImage 0.8.2 baixada da release, SHA-256 OK, `ldd` sem ausentes, daemon `pid=3766297` subiu sem tela, `hello` = `{"ok":true,"protocolVersion":2,"buildId":"8aa7b33-202611161721"}`, terminal com `GT_OK_42` (280 bytes, 4 ms) | `validar-runtime-x64.sh` |
+| P6 | Daemon iniciado por SSH com shell de login enxerga `claude` e `gh` | **confirmada** | contêiner: com `bash -lc` o PATH tem `~/.local/bin`; por `ssh host 'sh -c …'` sem login fica `/usr/local/bin:/usr/bin:/bin:/usr/games`. Máquina real: `claude` e `gh` em `/home/web01/.local/bin`, achados no painel (`RESULTADO P6 ok`) e no PATH do próprio daemon (`RESULTADO P6-daemon ok`) | README, passo 5; `validar-runtime-x64.sh` |
+| P7 | Daemon continua vivo depois que a última sessão SSH do usuário fecha | **confirmada, com ressalva** | o daemon nasceu numa sessão SSH já fechada (`session-1566.scope`) e seguiu vivo e respondendo (`RESULTADO P7 ok`). `Linger=yes` e `KillUserProcesses` no padrão (não). Ressalva: o `web01` tem sessão gráfica sempre aberta (`seat0`/`tty2`) e outros SSHs, então "a última sessão fechar" não foi exercitado; num usuário de cliente sem `linger` isso precisa do `novo-cliente.sh` ligando o `linger` | `validar-runtime-x64.sh --depois` |
 
 ### Números (P4)
 
@@ -40,7 +41,7 @@ local: numa rede real cada digitação soma o RTT até a máquina.
 
 Nenhuma no arm64: `ldd` do Electron sem "not found" com só as dependências do `.deb`
 (`libgtk-3-0 libnotify4 libnss3 libxss1 libxtst6 xdg-utils libatspi2.0-0 libuuid1 libsecret-1-0 libasound2`).
-O resultado x64 vem do `validar-runtime-x64.sh` (`RESULTADO P5-libs`).
+Nenhuma também no x64 (Ubuntu 24.04.5 com desktop): `RESULTADO P5-libs ok`. Numa máquina sem desktop a lista do `.deb` continua sendo a referência do `preparar-maquina.sh`.
 
 ## O app de verdade pelo túnel
 
@@ -80,9 +81,19 @@ repassado, e a janela passa a mostrar o estado vazio desse daemon novo ("termina
   comando dele traz o caminho). Pegar o pid por `$!` no mesmo shell que lança o daemon.
 - `~/.local/bin` entra no PATH pelo `~/.profile` do Debian só se a pasta já existir quando o shell de login abre.
 
+## Achados na máquina real
+
+- **Disco a 99%** (`/`: 183 GB, 3,3 GB livres). Cada runtime extraído ocupa ~400 MB e a AppImage ~130 MB: o
+  script de preparação da fase 2 precisa checar espaço antes de baixar e apagar a AppImage depois de extrair.
+- O `web01` já roda o app de desktop instalado (`~/.local/share/gerenciador-de-terminal.app`), com o próprio
+  daemon e hooks. Um daemon remoto com outro `GT_HOME` convive com ele (o teste rodou ao lado sem conflito),
+  mas os hooks do `~/.claude/settings.json` são disputados: é o caso que o "hook único" da fase 3 resolve.
+- O usuário tem sessão gráfica permanente: lá o `linger` não é o que segura o daemon, mas numa máquina só de
+  servidor é.
+
 ## O que muda no desenho
 
-Nada até aqui: o repasse por `-O forward` funciona como desenhado, o Electron em modo Node sobe sem tela (o
-plano B com Node do sistema não é necessário no arm64) e o daemon nasce por shell de login como proposto.
-Falta confirmar P5 e P7 na máquina x64; se P7 falhar, o `linger` do `novo-cliente.sh` vira obrigatório
-(já está no desenho).
+Nada: o repasse por `-O forward` funciona como desenhado, o Electron em modo Node sobe sem tela no arm64 e no
+x64 (o plano B com Node do sistema não é necessário), o daemon nasce por shell de login e enxerga `claude` e
+`gh`, e sobrevive à sessão SSH que o criou. Para a fase 2, entram como requisitos do script de preparação:
+checar espaço em disco e ligar o `linger` (já previsto no `novo-cliente.sh`).
