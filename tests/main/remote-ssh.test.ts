@@ -35,6 +35,7 @@ describe('argumentos do ssh', () => {
 describe('classifySshError', () => {
   it('classifica os erros do ssh', () => {
     expect(classifySshError('web01@192.168.255.26: Permission denied (publickey,password).')).toBe('auth')
+    expect(classifySshError('Received disconnect from 192.168.255.26 port 22:2: Too many authentication failures\nDisconnected from 192.168.255.26 port 22')).toBe('auth')
     expect(classifySshError('ssh: Could not resolve hostname x: nodename nor servname provided, or not known')).toBe('unreachable')
     expect(classifySshError('ssh: connect to host 10.0.0.1 port 22: Connection refused')).toBe('unreachable')
     expect(classifySshError('ssh: connect to host 10.0.0.1 port 22: Operation timed out')).toBe('unreachable')

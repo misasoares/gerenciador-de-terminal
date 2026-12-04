@@ -89,7 +89,7 @@ abertas aparecem em **Retomar**, como no Mac depois de reiniciar.
 
 ```
 npm run pack:linux
-sh scripts/remoto/runtime-dev.sh <host ssh> dist/*.AppImage
+sh scripts/remoto/runtime-dev.sh <host ssh> dist/*.AppImage [pasta na máquina]
 ```
 
 O script extrai o build na máquina e imprime a linha `GT_REMOTE_RUNTIME=…`; abra o app de desenvolvimento com ela

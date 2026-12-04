@@ -43,7 +43,7 @@ export type SshErrorKind = 'auth' | 'unreachable' | 'hostkey-changed' | 'other'
 
 export function classifySshError(stderr: string): SshErrorKind {
   if (/REMOTE HOST IDENTIFICATION HAS CHANGED|Host key verification failed/i.test(stderr)) return 'hostkey-changed'
-  if (/Permission denied/i.test(stderr)) return 'auth'
+  if (/Permission denied|Too many authentication failures/i.test(stderr)) return 'auth'
   if (/Could not resolve hostname|Connection refused|Connection timed out|Operation timed out|No route to host|Network is unreachable/i.test(stderr)) return 'unreachable'
   return 'other'
 }
