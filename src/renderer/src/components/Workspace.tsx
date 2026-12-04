@@ -21,6 +21,7 @@ function tabMids(bar: HTMLElement): number[] {
   })
 }
 import { tabMenu } from '../flows'
+import { keyLabel } from '../shortcuts'
 import { textOn } from '../header'
 import { updateLayout, useUi } from '../store'
 import { PaneFrame } from './PaneFrame'
@@ -310,7 +311,7 @@ function TabBar({ layout }: { layout: Layout }) {
             </>
           )}
           {attn[t.id] && <span className={`tab-dot ${attn[t.id]}`} title={attn[t.id] === 'needs-you' ? 'precisa de você' : 'sua vez'} />}
-          {i < 9 && <span className="tab-key">⌘{i + 1}</span>}
+          {i < 9 && keyLabel(`tab-${i + 1}`) && <span className="tab-key">{keyLabel(`tab-${i + 1}`)}</span>}
           <button
             className="tab-close"
             title="Fechar aba (as sessões continuam rodando)"
@@ -323,7 +324,7 @@ function TabBar({ layout }: { layout: Layout }) {
           </button>
         </div>
       ))}
-      <button className={`tab-add${paneOver === 'new' ? ' pane-over' : ''}`} title="Nova aba (⇧⌘T) — solte uma sessão aqui para levá-la a uma aba nova" onClick={addTab}>
+      <button className={`tab-add${paneOver === 'new' ? ' pane-over' : ''}`} title={`Nova aba${keyLabel('new-tab') ? ` (${keyLabel('new-tab')})` : ''} — solte uma sessão aqui para levá-la a uma aba nova`} onClick={addTab}>
         +
       </button>
     </div>
@@ -460,7 +461,7 @@ export function Workspace({ empty, onAddProject }: { empty?: React.ReactNode; on
             </div>
           </div>
         ) : (
-          (empty ?? <div className="empty">Nenhum painel aqui. ⌘T abre uma nova sessão; ⌘D abre um terminal.</div>)
+          (empty ?? <div className="empty">Nenhum painel aqui. {keyLabel('new-session')} abre uma nova sessão; {keyLabel('split-right')} abre um terminal.</div>)
         )}
         {tab && <DockEdges tabId={tab.id} />}
       </div>

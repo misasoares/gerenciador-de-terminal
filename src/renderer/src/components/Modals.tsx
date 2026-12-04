@@ -15,6 +15,7 @@ import { confirmRemove } from '../flows'
 import { headerView } from '../header'
 import { sessionLabel } from '../sidebar-model'
 import { setUi, useUi, type Modal } from '../store'
+import { keyLabel } from '../shortcuts'
 
 function Backdrop({ children }: { children: React.ReactNode }) {
   const close = () => setUi({ modal: null })
@@ -75,7 +76,7 @@ function ModalSwitch({ modal, app }: { modal: Modal; app: AppState }) {
           <span className={`ph-block ph-worktree${h.isMainWorktree ? '' : ' extra'}`}>⎇ {h.worktree}</span>
           {h.account && <span style={{ color: h.account.color }}>{h.account.label}</span>}
         </div>
-        <p className="sb-dim">O processo do Claude será interrompido. Para só tirar da tela, use Esconder (⌘W).</p>
+        <p className="sb-dim">O processo do Claude será interrompido. Para só tirar da tela, use Esconder{keyLabel('hide-pane') ? ` (${keyLabel('hide-pane')})` : ''}.</p>
         <div className="modal-actions">
           <button autoFocus onClick={close}>
             Cancelar

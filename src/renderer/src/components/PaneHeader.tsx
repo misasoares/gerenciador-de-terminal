@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PaneView } from '../../../shared/types'
 import { floatPane, hidePaneAnimated, PANE_MIME } from '../actions'
+import { keyLabel } from '../shortcuts'
 import { gitBadges, headerView, hibernatedLabel, sharesContext, textOn } from '../header'
 import { getUi, setUi, useUi } from '../store'
 
@@ -98,10 +99,10 @@ export function PaneHeader({ pane, compact, onAddProject }: { pane: PaneView; co
                 {h.account.label}
               </span>
             ))}
-          <button className="ph-close" title="Flutuar · ⇧⌘F" onClick={() => floatPane(pane.id)}>
+          <button className="ph-close" title={`Flutuar · ${keyLabel('toggle-float')}`} onClick={() => floatPane(pane.id)}>
             ⧉
           </button>
-          <button className="ph-close" title="Esconder painel (a sessão continua rodando) ⌘W" onClick={() => void hidePaneAnimated(pane.id)}>
+          <button className="ph-close" title={`Esconder painel (a sessão continua rodando) ${keyLabel('hide-pane')}`} onClick={() => void hidePaneAnimated(pane.id)}>
             ✕
           </button>
         </span>

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import type React from 'react'
 import { mediaUrl, type MediaKind } from '../../../shared/media'
+import { MOD_KEY } from '../shortcuts'
 import { fitView, isFit, panBy, zoomTo, type Size, type ZoomView } from '../image-zoom'
 
 /** imagem (ajustar ↔ zoom com arraste), vídeo e áudio com controles nativos, pdf no visualizador do Chromium */
@@ -158,7 +159,7 @@ function ImageView(o: { src: string; fit: boolean; onFitChange(fit: boolean): vo
         drag.current = null
         setDragging(false)
       }}
-      title={fitted ? 'Clique ou pinça: ampliar' : 'Arraste para andar · pinça ou ⌘ + roda: zoom · clique: ajustar'}
+      title={fitted ? 'Clique ou pinça: ampliar' : `Arraste para andar · pinça ou ${MOD_KEY} + roda: zoom · clique: ajustar`}
     >
       <img
         src={o.src}

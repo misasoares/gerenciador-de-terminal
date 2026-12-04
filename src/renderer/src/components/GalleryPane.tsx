@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type React from 'react'
 import { dropOnPane, floatPane, focusPane, PANE_MIME, requestCloseFile } from '../actions'
+import { keyLabel } from '../shortcuts'
 import { FloatControls } from './FloatControls'
 import { MediaView } from './MediaView'
 import { mediaKind } from '../../../shared/media'
@@ -134,7 +135,7 @@ export function GalleryPane({ paneId, floating }: { paneId: string; floating?: b
           <FloatControls paneId={paneId} />
         ) : (
           <>
-            <button className="ph-close" title="Flutuar · ⇧⌘F" onClick={() => floatPane(paneId)}>
+            <button className="ph-close" title={`Flutuar · ${keyLabel('toggle-float')}`} onClick={() => floatPane(paneId)}>
               ⧉
             </button>
             <button className="ph-close" title="Fechar · Esc" onClick={() => void requestCloseFile(paneId)}>
