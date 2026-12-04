@@ -49,7 +49,8 @@ Depois entre como o usuário e faça os logins do cliente uma vez: `claude` → 
 - **Você:** seu apelido (minúsculas, números e hífen). Vira a pasta do seu daemon e o prefixo das suas branches.
   Não muda depois.
 
-A chave SSH é a do seu Mac (o mesmo `ssh` do terminal, sem senha). Se a máquina recusar, a janela diz qual usuário
+A chave SSH é a do seu Mac (o mesmo `ssh` do terminal). O app nunca pede senha: chave com senha precisa estar
+carregada no agente (`ssh-add --apple-use-keychain ~/.ssh/id_ed25519`). Se a máquina recusar, a janela diz qual usuário
 recusou. Na primeira conexão o app aceita a identidade da máquina; se ela mudar depois, ele recusa e avisa.
 
 As janelas remotas têm a marca **remoto · Cliente · Máquina** na sidebar. "Adicionar projeto" abre um seletor das

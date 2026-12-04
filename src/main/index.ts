@@ -54,11 +54,12 @@ const manager = new WindowManager({
   remote: null,
   service,
   quitOnLastClose: platform !== 'mac',
+  otherWindows: () => contexts.remotes().reduce((n, c) => n + c.manager.windows().length, 0),
   quit: () => app.quit(),
   notifications,
 })
 /** um contexto por daemon: o local (sempre) e um por conexão remota aberta */
-const contexts = new Contexts({ key: 'local', label: null, service, manager, remote: null, summary: [] })
+const contexts: Contexts = new Contexts({ key: 'local', label: null, service, manager, remote: null, summary: [] })
 /** contexto da janela que mandou o IPC */
 const ctxOf = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): DaemonContext => contexts.ofEvent(e)
 

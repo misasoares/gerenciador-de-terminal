@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { badgeTotal, busySessions, closeDialogText, closedNoticeText, decideStartup, openAfterUpdate } from '../../src/main/workspaces-model'
+import { badgeTotal, busySessions, closeDialogText, closedNoticeText, decideStartup, lastWindowQuits, openAfterUpdate } from '../../src/main/workspaces-model'
 
 const ws = (id: string, open = true, sessions = 0, attention = 0) => ({ id, name: id, open, sessions, attention, tabs: [], hidden: [], floating: [] })
 
@@ -33,5 +33,15 @@ describe('atualização: espaços e sessões', () => {
     expect(openAfterUpdate([w('a', true), w('b', false), w('c', true)])).toEqual(['a', 'c'])
     expect(openAfterUpdate([w('a', false), w('b', false)])).toEqual(['a'])
     expect(openAfterUpdate([])).toEqual(['principal'])
+  })
+})
+
+describe('fechar a última janela (Linux)', () => {
+  it('só encerra o app se não sobrar janela de outra conexão', () => {
+    expect(lastWindowQuits({ platformQuits: true, ownWindows: 1, otherWindows: 0, chooser: false })).toBe(true)
+    expect(lastWindowQuits({ platformQuits: true, ownWindows: 1, otherWindows: 2, chooser: false })).toBe(false)
+    expect(lastWindowQuits({ platformQuits: true, ownWindows: 2, otherWindows: 0, chooser: false })).toBe(false)
+    expect(lastWindowQuits({ platformQuits: true, ownWindows: 1, otherWindows: 0, chooser: true })).toBe(false)
+    expect(lastWindowQuits({ platformQuits: false, ownWindows: 1, otherWindows: 0, chooser: false })).toBe(false)
   })
 })

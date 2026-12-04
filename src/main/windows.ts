@@ -7,7 +7,7 @@ import { allDesksOptions, fitBounds, floatHome, floatWindowOptions, syncFloats, 
 import { applyGlass, type GlassLib } from './glass'
 import type { DaemonLink } from './daemon-link'
 import { NotifyKeeper } from './notify-keeper'
-import { closeDialogText, closedNoticeText } from './workspaces-model'
+import { closeDialogText, closedNoticeText, lastWindowQuits } from './workspaces-model'
 
 /** tempo limite dos pedidos ao daemon no caminho de fechar a janela */
 const CLOSE_REQUEST_MS = 2000
@@ -40,6 +40,8 @@ export interface WindowManagerOptions {
   service: DaemonLink
   /** no Linux fechar a última janela encerra a interface */
   quitOnLastClose: boolean
+  /** janelas abertas de outras conexões (as remotas): com alguma, fechar a última daqui não encerra o app */
+  otherWindows?: () => number
   quit(): void
   notifications: NotifyKeeper
   /** a última janela de espaço fechou (fora da saída do app): a conexão remota se desfaz */
@@ -236,7 +238,7 @@ export class WindowManager {
     win.on('page-title-updated', (ev) => ev.preventDefault())
     win.on('closed', () => {
       if (this.chooser === win) this.chooser = null
-      if (!this.quitting && this.o.quitOnLastClose && this.entries.size === 0) this.o.quit()
+      if (!this.quitting && this.o.quitOnLastClose && this.entries.size === 0 && !(this.o.otherWindows?.() ?? 0)) this.o.quit()
     })
     this.chooser = win
     this.load(win, { view: 'reopen' })
@@ -253,7 +255,7 @@ export class WindowManager {
   private async requestClose(entry: Entry): Promise<void> {
     const { id, win, link } = entry
     // Linux, última janela: encerra a interface como antes (o espaço continua "aberto" para a próxima vez)
-    if (this.o.quitOnLastClose && this.entries.size === 1 && !this.chooser) {
+    if (lastWindowQuits({ platformQuits: this.o.quitOnLastClose, ownWindows: this.entries.size, otherWindows: this.o.otherWindows?.() ?? 0, chooser: !!this.chooser })) {
       this.quitting = true
       this.o.quit()
       return
