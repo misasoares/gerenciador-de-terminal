@@ -39,3 +39,22 @@ Tudo a partir do Mac. `S` abrevia a sonda pelo túnel:
    Não instale hooks. O app precisa do binário do Electron: `node node_modules/electron/install.js` uma vez.
 10. Limpeza: `pkill -f node_modules/electron/dist`, `pgrep -fl node_modules/electron/dist` vazio,
     `sh tunel.sh cair`, `rm -rf ~/.gtr`, compare o `settings.json` com a cópia, `sh derrubar.sh`.
+
+## Fase 2: conexão do app (runtime de desenvolvimento)
+
+Sem release com o código desta branch, a máquina usa um runtime montado à mão, no mesmo formato do extraído da
+AppImage. O executável é um script (com link simbólico o `ldd` acusa `libffmpeg.so`: o `$ORIGIN` vira a pasta do link):
+
+```
+ssh -F ~/.cache/gt-rig/ssh_config gt-rig 'R=~/.gerenciador-terminal/runtime/dev; mkdir -p $R/resources \
+  && printf "#!/bin/sh\nexec /work/node_modules/electron/dist/electron \"\$@\"\n" > $R/gerenciador-de-terminal \
+  && chmod +x $R/gerenciador-de-terminal && ln -sfn /work $R/resources/app.asar'
+```
+
+Integração da `RemoteConnection` com a bancada (mestre, preparação, repasse, queda e volta):
+
+```
+GT_RIG=1 npx vitest run tests/main/remote-rig.test.ts
+```
+
+O app de desenvolvimento conecta com `GT_REMOTE_RUNTIME=/home/gt/.gerenciador-terminal/runtime/dev`.
