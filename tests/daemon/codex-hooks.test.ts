@@ -14,9 +14,9 @@ afterEach(async () => { await server?.close(); server = null })
 
 describe('comandos por agente', () => {
   it('Claude: comando idêntico ao já instalado; Codex: passa o tipo e devolve {}', () => {
-    expect(hookCommand('/h/gt-hook')).toBe(`sh -c '[ -x "$0" ] && exec "$0"; cat >/dev/null' "/h/gt-hook"`)
-    expect(hookCommand('/h/gt-hook', 'claude')).toBe(hookCommand('/h/gt-hook'))
-    expect(hookCommand('/h/gt-hook', 'codex')).toBe(`sh -c '[ -x "$0" ] && exec "$0" codex; cat >/dev/null; printf "{}"' "/h/gt-hook"`)
+    expect(hookCommand('/h/gt-hook', 'claude', 'linux')).toBe(`sh -c '[ -x "$0" ] && exec "$0"; cat >/dev/null' "/h/gt-hook"`)
+    expect(hookCommand('/h/gt-hook', 'claude', 'darwin')).toBe(hookCommand('/h/gt-hook', 'claude', 'linux'))
+    expect(hookCommand('/h/gt-hook', 'codex', 'linux')).toBe(`sh -c '[ -x "$0" ] && exec "$0" codex; cat >/dev/null; printf "{}"' "/h/gt-hook"`)
   })
   it('eventos do Codex', () => {
     expect(CODEX_HOOK_EVENTS).toEqual(['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PermissionRequest', 'PostToolUse', 'Stop', 'Interrupt', 'SessionEnd'])
@@ -24,7 +24,8 @@ describe('comandos por agente', () => {
   })
 })
 
-describe('stdout do hook no Codex é sempre {}', () => {
+// script POSIX; o do Windows (gt-hook.ps1) é testado em windows-hook.test.ts e review-fixes (I7)
+describe.skipIf(process.platform === 'win32')('stdout do hook no Codex é sempre {}', () => {
   it('fora do app, sem daemon e com o script ausente', async () => {
     const dir = tmp()
     const script = path.join(dir, 'bin', 'gt-hook')
@@ -59,10 +60,10 @@ describe('stdout do hook no Codex é sempre {}', () => {
 
 describe('arquivo de hooks do Codex', () => {
   it('usa CODEX_HOME ou ~/.codex; só entra na lista se houver agente Codex', () => {
-    expect(codexHooksFile('/Users/u', {})).toBe('/Users/u/.codex/hooks.json')
-    expect(codexHooksFile('/Users/u', { CODEX_HOME: '/x/cx' })).toBe('/x/cx/hooks.json')
+    expect(codexHooksFile('/Users/u', {})).toBe(path.join('/Users/u', '.codex', 'hooks.json'))
+    expect(codexHooksFile('/Users/u', { CODEX_HOME: '/x/cx' })).toBe(path.join('/x/cx', 'hooks.json'))
     expect(hookTargets('/Users/u', new Set(['claude']), {}).some((t) => t.agent === 'codex')).toBe(false)
-    expect(hookTargets('/Users/u', new Set(['claude', 'codex']), {}).filter((t) => t.agent === 'codex').map((t) => t.file)).toEqual(['/Users/u/.codex/hooks.json'])
+    expect(hookTargets('/Users/u', new Set(['claude', 'codex']), {}).filter((t) => t.agent === 'codex').map((t) => t.file)).toEqual([path.join('/Users/u', '.codex', 'hooks.json')])
   })
 
   it('cria o hooks.json, preserva hooks alheios e recusa JSON inválido', () => {

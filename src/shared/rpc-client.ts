@@ -1,5 +1,6 @@
 import net from 'node:net'
 import { encode, LineDecoder } from './framing'
+import { ipcPath } from './ipc-path'
 import type { ClientRequest, ServerMessage } from './protocol'
 
 interface Pending {
@@ -29,7 +30,7 @@ export class RpcClient {
 
   static connect(socketPath: string, timeoutMs = 2000): Promise<RpcClient> {
     return new Promise((resolve, reject) => {
-      const sock = net.createConnection(socketPath)
+      const sock = net.createConnection(ipcPath(socketPath))
       const timer = setTimeout(() => {
         sock.destroy()
         reject(new Error('tempo esgotado ao conectar no daemon'))

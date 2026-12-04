@@ -100,6 +100,12 @@ export function buildPaneEnv(base: Record<string, string | undefined>): Record<s
   env.TERM = 'xterm-256color'
   env.COLORTERM = 'truecolor'
   env.TERM_PROGRAM = 'gerenciador-terminal'
+  // Git Bash de login (Windows): sem isso o /etc/profile faz cd para a home e o painel perde a pasta
+  if (process.platform === 'win32') {
+    env.CHERE_INVOKING = '1'
+    // o que o lançador <Git>\bin\bash.exe definiria: PATH com /mingw64/bin (git, etc.)
+    if (!env.MSYSTEM) env.MSYSTEM = 'MINGW64'
+  }
   return env
 }
 

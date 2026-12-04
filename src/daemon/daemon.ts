@@ -11,7 +11,7 @@ import { BUILD_ID } from '../shared/build'
 import { buildCommand, suggestAccount, validateAccounts } from './accounts'
 import type { McpServerSpec } from './agent-profiles'
 import { GitMonitor } from './git/monitor'
-import { checkTargets, CLAUDE_HOOK_EVENTS, CODEX_HOOK_EVENTS, hookCommand, hookTargets, installHooks, writeHookScript } from './hooks'
+import { checkTargets, CLAUDE_HOOK_EVENTS, CODEX_HOOK_EVENTS, hookCommand, hookScriptName, hookTargets, installHooks, writeHookScript } from './hooks'
 import { PaneManager, buildPaneEnv, type PaneRecord } from './panes'
 import { loadPersisted, savePersisted, type Persisted } from './persist'
 import { ProjectRegistry } from './projects'
@@ -39,6 +39,7 @@ import { nativeMessage, statusEvent } from './team/events'
 import { displayName, sameTeam, sanitizeBody, teamHeader, teamLeaderOf } from './team/team'
 import { profileOf } from './agent-profiles'
 import { parseOpenMedia } from './media-open'
+import { paneShell } from './platform/shell'
 import { findAgent, foregroundOf, paneOfPid, snapshotProcs, underClaudeDaemon, type Proc } from './platform/procs'
 
 /** a conversa foi mandada para segundo plano: roda no daemon do Claude Code, com o GT_PANE_ID herdado de outro painel */
@@ -148,7 +149,7 @@ export class Daemon {
    * então uma instância de teste não reponta os hooks de verdade.
    */
   private get canonicalHookScript(): string {
-    return path.join(this.o.userHome, '.gerenciador-terminal', 'bin', 'gt-hook')
+    return path.join(this.o.userHome, '.gerenciador-terminal', 'bin', hookScriptName())
   }
 
   private get mcpConfigPath(): string {
@@ -1332,4 +1333,4 @@ function removeLeafFrom(n: LayoutNode, id: string): LayoutNode | null {
   return children.length === n.children.length ? n : { ...n, children, sizes: [] }
 }
 
-export const defaultShell = (): string => os.userInfo().shell || process.env.SHELL || '/bin/zsh'
+export const defaultShell = (): string => paneShell().shell

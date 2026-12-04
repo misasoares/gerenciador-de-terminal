@@ -43,14 +43,66 @@ cfg=$(printf '%s' "$dir" | sed 's/\\\\/\\\\\\\\/g; s/"/\\\\"/g')
 done_
 `
 
+/**
+ * Windows: não há `nc` para o named pipe; o hookCommand chama o powershell.exe, que carrega este script. O script lê o stdin em bytes (acentos intactos), monta o mesmo envelope do gt-hook POSIX e
+ * escreve no pipe derivado do GT_SOCKET (mesma conta de ipcPath). Sem pid: no Windows o pai do
+ * PowerShell só sai por CIM (lento demais para cada ferramenta); o daemon pula a conferência.
+ * Só ASCII aqui: o carregador lê com ReadAllText.
+ */
+export const GT_HOOK_PS1 = `# gerenciador-terminal: repassa o evento do agente (Claude Code ou Codex) ao daemon do app.
+# Carregado pelo comando do settings.json via ScriptBlock (nao depende da ExecutionPolicy).
+$agent = if ($args.Count -gt 0) { [string]$args[0] } else { 'claude' }
+$ms = New-Object IO.MemoryStream
+try { [Console]::OpenStandardInput().CopyTo($ms) } catch { }
+$sock = $env:GT_SOCKET
+if ($env:GT_PANE_ID -and $sock) {
+  try {
+    if ($sock.StartsWith('\\\\.\\pipe\\')) { $pipe = $sock.Substring(9) }
+    else { $pipe = 'gt-' + ([IO.Path]::GetFullPath($sock) -replace '[\\\\/:]', '-') }
+    if (Test-Path -LiteralPath ('\\\\.\\pipe\\' + $pipe)) {
+      $q = { param($s) '"' + ([string]$s -replace '\\\\', '\\\\' -replace '"', '\\"') + '"' }
+      $dir = if ($agent -eq 'codex') { $env:CODEX_HOME } else { $env:CLAUDE_CONFIG_DIR }
+      $payload = [Text.Encoding]::UTF8.GetString($ms.ToArray()) -replace "[\`r\`n]", ''
+      if (-not $payload.Trim()) { $payload = '{}' }
+      $line = '{"id":0,"req":{"t":"hook","paneId":' + (& $q $env:GT_PANE_ID) + ',"configDir":' + (& $q $dir) + ',"agent":' + (& $q $agent) + ',"payload":' + $payload + '}}' + "\`n"
+      $c = New-Object IO.Pipes.NamedPipeClientStream('.', $pipe, [IO.Pipes.PipeDirection]::InOut)
+      $c.Connect(1000)
+      $b = [Text.Encoding]::UTF8.GetBytes($line)
+      $c.Write($b, 0, $b.Length)
+      $c.Flush()
+      # espera o daemon fechar a conexao (ele responde ao hook com end) para nao perder o envio
+      $null = $c.ReadAsync((New-Object byte[] 1), 0, 1).Wait(1000)
+      $c.Dispose()
+    }
+  } catch { }
+}
+if ($agent -eq 'codex') { [Console]::Out.Write('{}') }
+`
+
+/** nome do script do hook dentro de <home>/bin */
+export const hookScriptName = (platform: NodeJS.Platform = process.platform): string => (platform === 'win32' ? 'gt-hook.ps1' : 'gt-hook')
+
+const psq = (s: string): string => `'${s.replace(/'/g, "''")}'`
+
 /** tolera o script ausente (app desinstalado, GT_HOME temporário apagado): sai 0 sem quebrar o Claude */
-export function hookCommand(scriptPath: string, agent: AgentKind = 'claude'): string {
+export function hookCommand(scriptPath: string, agent: AgentKind = 'claude', platform: NodeJS.Platform = process.platform): string {
+  if (platform === 'win32') {
+    // powershell.exe explícito: o mesmo comando funciona se a CLI rodar o hook pelo Git Bash, cmd ou PowerShell
+    const missing = agent === 'codex' ? "[Console]::Out.Write('{}')" : ''
+    // exit 0: sem ele o powershell.exe sai 1 quando o script não existe (app desinstalado) e o Claude mostra erro de hook
+    const inner = `try { & ([ScriptBlock]::Create([IO.File]::ReadAllText(${psq(scriptPath)}))) ${agent} } catch { ${missing} }; exit 0`.replace('{  }', '{ }')
+    return `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "${inner}"`
+  }
   if (agent === 'codex') return `sh -c '[ -x "$0" ] && exec "$0" codex; cat >/dev/null; printf "{}"' "${scriptPath}"`
   return `sh -c '[ -x "$0" ] && exec "$0"; cat >/dev/null' "${scriptPath}"`
 }
 
-export function writeHookScript(scriptPath: string): void {
+export function writeHookScript(scriptPath: string, platform: NodeJS.Platform = process.platform): void {
   fs.mkdirSync(path.dirname(scriptPath), { recursive: true })
+  if (platform === 'win32') {
+    fs.writeFileSync(scriptPath, GT_HOOK_PS1)
+    return
+  }
   fs.writeFileSync(scriptPath, GT_HOOK_SCRIPT, { mode: 0o755 })
   fs.chmodSync(scriptPath, 0o755)
 }

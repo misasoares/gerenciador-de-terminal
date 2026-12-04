@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import net from 'node:net'
 import { encode, LineDecoder } from '../shared/framing'
+import { ipcPath, socketIsFile } from '../shared/ipc-path'
 import type { ClientRequest, RequestEnvelope, ServerMessage } from '../shared/protocol'
 
 export interface Conn {
@@ -26,10 +27,12 @@ export interface RpcServer {
 }
 
 export async function startServer(socketPath: string, handler: Handler): Promise<RpcServer> {
-  try {
-    fs.unlinkSync(socketPath)
-  } catch {
-    // não existia
+  if (socketIsFile()) {
+    try {
+      fs.unlinkSync(socketPath)
+    } catch {
+      // não existia
+    }
   }
   const conns = new Set<Conn>()
   const sockets = new Set<net.Socket>()
@@ -77,9 +80,10 @@ export async function startServer(socketPath: string, handler: Handler): Promise
 
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
-    server.listen(socketPath, () => resolve())
+    server.listen(ipcPath(socketPath), () => resolve())
   })
-  fs.chmodSync(socketPath, 0o600)
+  // named pipe (Windows) não é arquivo: o acesso já é do usuário que o criou
+  if (socketIsFile()) fs.chmodSync(socketPath, 0o600)
 
   return {
     conns,
