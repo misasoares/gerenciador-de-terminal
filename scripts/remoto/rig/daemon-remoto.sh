@@ -10,7 +10,7 @@ CMD="cd /work; GT_HOME=$H ELECTRON_RUN_AS_NODE=1 setsid nohup node_modules/elect
 case "${1:-estado}" in
   subir)
     if [ "${2:-}" = --sem-login ]; then
-      $SSH "env -i HOME=/home/gt USER=gt PATH=/usr/bin:/bin sh -c '$CMD'"
+      $SSH "sh -c '$CMD'"
     else
       $SSH "bash -lc '$CMD'"
     fi
@@ -21,11 +21,11 @@ case "${1:-estado}" in
     $SSH "test -S $H/daemon.sock" && echo "socket pronto: $H/daemon.sock" || { echo "socket não apareceu"; exit 1; }
     ;;
   parar)
-    $SSH "pkill -TERM -f 'out/main/daemon.js' || true; sleep 1; pkill -KILL -f 'out/main/daemon.js' || true; rm -f $H/daemon.sock"
+    $SSH "pkill -TERM -f '[o]ut/main/daemon.js' || true; sleep 1; pkill -KILL -f '[o]ut/main/daemon.js' || true; rm -f $H/daemon.sock"
     echo "daemon parado"
     ;;
   estado)
-    $SSH "pgrep -fa 'out/main/daemon.js' | grep -v pgrep || echo 'sem daemon'; tail -n 5 $H/daemon.log 2>/dev/null || true"
+    $SSH "pgrep -fa '[o]ut/main/daemon.js' || echo 'sem daemon'; tail -n 5 $H/daemon.log 2>/dev/null || true"
     ;;
   *) echo "uso: $0 subir [--sem-login]|parar|estado"; exit 2 ;;
 esac

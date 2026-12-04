@@ -80,15 +80,16 @@ principal() {
   fi
 
   echo "== subindo o daemon por um shell de login"
-  bash -lc "cd '$DIR'; GT_HOME='$H' ELECTRON_RUN_AS_NODE=1 setsid nohup '$BIN' '$DAEMON_JS' >'$DIR/daemon.out' 2>&1 </dev/null &"
+  # $! é o próprio daemon (setsid e nohup trocam de programa sem criar processo); pgrep -f casaria também
+  # com o shell desta sessão SSH, que traz o caminho do daemon.js na linha de comando
+  bash -lc "cd '$DIR'; GT_HOME='$H' ELECTRON_RUN_AS_NODE=1 setsid nohup '$BIN' '$DAEMON_JS' >'$DIR/daemon.out' 2>&1 </dev/null & echo \$! > '$DIR/pid'"
   i=0
   while [ ! -S "$H/daemon.sock" ] && [ $i -lt 20 ]; do sleep 1; i=$((i + 1)); done
   if [ ! -S "$H/daemon.sock" ]; then
     resultado P5 falhou "socket não apareceu em 20 s; daemon.out: $(tail -n 5 "$DIR/daemon.out" 2>/dev/null | tr '\n' ' ') daemon.log: $(tail -n 5 "$H/daemon.log" 2>/dev/null | tr '\n' ' ')"
     exit 1
   fi
-  PID=$(pgrep -f "$DAEMON_JS" | head -n 1)
-  echo "$PID" > "$DIR/pid"
+  PID=$(cat "$DIR/pid")
 
   HELLO=$(sonda hello)
   echo "$HELLO"
@@ -109,10 +110,18 @@ principal() {
     *"CLAUDE=/"*"GH=/"*) resultado P6 ok "$VISTO" ;;
     *) resultado P6 falhou "visto de dentro do painel: ${VISTO:-nada}" ;;
   esac
-  echo "PATH do daemon: $(tr '\0' '\n' < "/proc/$PID/environ" 2>/dev/null | grep '^PATH=')"
+  # o painel abre shell de login e acha tudo de qualquer jeito; o que discrimina é o PATH do próprio daemon
+  DPATH=$(tr '\0' '\n' < "/proc/$PID/environ" 2>/dev/null | sed -n 's/^PATH=//p')
+  echo "PATH do daemon: $DPATH"
+  DC=$(PATH="$DPATH" command -v claude || echo nada)
+  DG=$(PATH="$DPATH" command -v gh || echo nada)
+  case "$DC $DG" in
+    /*" "/*) resultado P6-daemon ok "com o PATH do daemon: claude=$DC gh=$DG" ;;
+    *) resultado P6-daemon falhou "com o PATH do daemon: claude=$DC gh=$DG" ;;
+  esac
 
   {
-    echo "Linger: $(loginctl show-user "$USER" -p Linger 2>&1)"
+    echo "Linger: $(loginctl show-user "${USER:-$(id -un)}" -p Linger 2>&1)"
     echo "KillUserProcesses: $(grep -hs '^[^#]*KillUserProcesses' /etc/systemd/logind.conf /etc/systemd/logind.conf.d/*.conf 2>/dev/null | tr '\n' ' ')"
   } > "$DIR/logind.txt"
   cat "$DIR/logind.txt"

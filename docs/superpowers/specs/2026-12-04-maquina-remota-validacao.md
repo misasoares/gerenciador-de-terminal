@@ -15,7 +15,7 @@ A máquina x64 de verdade roda `scripts/remoto/rig/validar-runtime-x64.sh` (AppI
 | P3 | Sessão e daemon sobrevivem à queda do SSH; o `attach` devolve o que aconteceu no intervalo | **confirmada** | laço `tique-1…30`; túnel caído aos ~5 s; daemon e `sleep` do painel vivos; túnel de volta aos ~20 s → retrato contém `tique-20` | README, passo 6 |
 | P4 | Números do retrato e da digitação | **confirmada** | tabela abaixo | README, passo 8 |
 | P5 | Daemon roda da AppImage x64 extraída, só com as bibliotecas | **pendente** | depende da máquina x64; o script foi ensaiado de ponta a ponta no contêiner com o runtime local | `validar-runtime-x64.sh` |
-| P6 | Daemon iniciado por SSH com shell de login enxerga `claude` e `gh` | **confirmada no contêiner** (falta a máquina real, com `claude` e `gh` instalados) | com `bash -lc`: `PATH=/home/gt/.local/bin:/usr/local/bin:/usr/bin:/bin:…`; sem: `PATH=/usr/bin:/bin`. O painel achou `~/.local/bin/claude-falso` nos dois casos, porque o terminal abre shell de login | README, passo 5 |
+| P6 | Daemon iniciado por SSH com shell de login enxerga `claude` e `gh` | **confirmada no contêiner** (falta a máquina real, com `claude` e `gh` instalados) | com `bash -lc`: `PATH=/home/gt/.local/bin:/usr/local/bin:/usr/bin:/bin:…`; por `ssh host 'sh -c …'` sem login: `PATH=/usr/local/bin:/usr/bin:/bin:/usr/games` (o padrão do sshd). O painel achou `~/.local/bin/claude-falso` nos dois casos, porque o terminal abre shell de login: o que importa é o PATH do próprio daemon (git, `gh` e o que mais ele rodar direto). O script x64 mede os dois (`P6` no painel, `P6-daemon` no PATH do daemon) | README, passo 5 |
 | P7 | Daemon continua vivo depois que a última sessão SSH do usuário fecha | **pendente** | depende de systemd-logind (o contêiner não tem) | `validar-runtime-x64.sh --depois` |
 
 ### Números (P4)
@@ -76,6 +76,8 @@ repassado, e a janela passa a mostrar o estado vazio desse daemon novo ("termina
   Usar `cd /pasta; … &` (ou redirecionar o grupo todo). Vale para o script de preparação da fase 2.
 - O Electron 44 não baixa o binário no `npm ci`; baixa no primeiro uso (`node node_modules/electron/install.js`).
   Só afeta builds de desenvolvimento; a AppImage já traz o binário.
+- `pgrep -f <caminho do daemon.js>` casa também com o shell da sessão SSH que lançou o comando (a linha de
+  comando dele traz o caminho). Pegar o pid por `$!` no mesmo shell que lança o daemon.
 - `~/.local/bin` entra no PATH pelo `~/.profile` do Debian só se a pasta já existir quando o shell de login abre.
 
 ## O que muda no desenho
