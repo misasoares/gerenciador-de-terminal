@@ -7,11 +7,11 @@ import { PROTOCOL_VERSION, type ClientRequest } from '../shared/protocol'
 import { DEFAULT_FLOAT, type AgentKind, type AppState, type ConflictReport, type LayoutNode, type ResumeEntry, type Workspace } from '../shared/types'
 import { analyzeConflicts } from './conflicts'
 import { normalizeSettings } from '../shared/settings'
-import { BUILD_ID } from '../shared/build'
+import { APP_VERSION, BUILD_ID } from '../shared/build'
 import { buildCommand, suggestAccount, validateAccounts } from './accounts'
 import type { McpServerSpec } from './agent-profiles'
 import { GitMonitor } from './git/monitor'
-import { checkTargets, CLAUDE_HOOK_EVENTS, CODEX_HOOK_EVENTS, hookCommand, hookTargets, installHooks, writeHookScript } from './hooks'
+import { checkTargets, CLAUDE_HOOK_EVENTS, CODEX_HOOK_EVENTS, hookCommand, hookTargets, installHooks, shouldWriteHookScript, writeHookScript } from './hooks'
 import { PaneManager, buildPaneEnv, type PaneRecord } from './panes'
 import { loadPersisted, savePersisted, type Persisted } from './persist'
 import { ProjectRegistry } from './projects'
@@ -205,7 +205,9 @@ export class Daemon {
 
   private async init(): Promise<void> {
     writeHookScript(this.o.hookScriptPath)
-    if (this.canonicalHookScript !== this.o.hookScriptPath) writeHookScript(this.canonicalHookScript)
+    // o canônico é de todos os daemons do usuário (app de desktop, daemons remotos de cada dev, versões diferentes):
+    // só regrava se faltar ou for mais antigo, para um daemon velho não trocar o script de um mais novo
+    if (this.canonicalHookScript !== this.o.hookScriptPath && shouldWriteHookScript(readOrNull(this.canonicalHookScript))) writeHookScript(this.canonicalHookScript)
     // config do MCP regravada a cada início: no AppImage o caminho de montagem muda
     fs.mkdirSync(this.o.home, { recursive: true })
     fs.writeFileSync(
@@ -1007,7 +1009,7 @@ export class Daemon {
           const machine = this.machine.view()
           if (machine) setImmediate(() => conn.send({ t: 'machine', machine }))
         }
-        return { protocolVersion: PROTOCOL_VERSION, buildId: BUILD_ID }
+        return { protocolVersion: PROTOCOL_VERSION, buildId: BUILD_ID, appVersion: APP_VERSION }
       case 'state.get':
         return this.buildState(conn.workspaceId)
       case 'hook':
@@ -1342,3 +1344,11 @@ function removeLeafFrom(n: LayoutNode, id: string): LayoutNode | null {
 }
 
 export const defaultShell = (): string => os.userInfo().shell || process.env.SHELL || '/bin/zsh'
+
+function readOrNull(file: string): string | null {
+  try {
+    return fs.readFileSync(file, 'utf8')
+  } catch {
+    return null
+  }
+}

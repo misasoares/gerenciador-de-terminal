@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { checkProfiles, HOOK_EVENTS, hasHooks, hookCommand, installHooks, mergeHooks, writeHookScript } from '../../src/daemon/hooks'
+import { checkProfiles, GT_HOOK_SCRIPT, HOOK_EVENTS, HOOK_SCRIPT_VERSION, hasHooks, hookCommand, hookScriptVersion, installHooks, mergeHooks, shouldWriteHookScript, writeHookScript } from '../../src/daemon/hooks'
 import { startServer, type RpcServer } from '../../src/daemon/server'
 import type { ClientRequest } from '../../src/shared/protocol'
 import { runWithInput } from '../helpers/run'
@@ -140,5 +140,16 @@ describe('script gt-hook', () => {
       t: 'hook', paneId: 'p1', configDir: '/tmp/perfil "estranho"', agent: 'claude', pid: process.pid,
       payload: { hook_event_name: 'SessionStart', session_id: 's1', cwd: '/Volumes/SSD MISA/x' },
     })
+  })
+})
+
+describe('versão do script de hook', () => {
+  it('o script traz a versão', () => expect(hookScriptVersion(GT_HOOK_SCRIPT)).toBe(HOOK_SCRIPT_VERSION))
+  it('script sem a linha de versão é a versão 1', () => expect(hookScriptVersion('#!/bin/sh\necho\n')).toBe(1))
+  it('grava quando falta ou é mais antigo; não toca no igual ou mais novo', () => {
+    expect(shouldWriteHookScript(null)).toBe(true)
+    expect(shouldWriteHookScript('#!/bin/sh\n')).toBe(true)
+    expect(shouldWriteHookScript(GT_HOOK_SCRIPT)).toBe(false)
+    expect(shouldWriteHookScript(GT_HOOK_SCRIPT.replace(`gt-hook-versao: ${HOOK_SCRIPT_VERSION}`, 'gt-hook-versao: 9'))).toBe(false)
   })
 })
