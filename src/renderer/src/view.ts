@@ -11,3 +11,12 @@ export const WINDOW_DESKTOP = q.get('desktop') === '1'
 export const GPU_OK = q.get('gpu') !== '0'
 /** janela aberta logo após atualizar para esta versão: retoma as sessões sozinha */
 export const UPDATED_TO = q.get('updated')
+
+/** conexão remota da janela (query remote/rlabel); null = local */
+export function remoteFromQuery(query: URLSearchParams): { key: string; label: string } | null {
+  const key = query.get('remote')
+  return key ? { key, label: query.get('rlabel') ?? key } : null
+}
+
+/** janela ligada a um daemon de máquina remota: escolhe pasta de lá e esconde o que só vale no disco local */
+export const REMOTE = remoteFromQuery(q)

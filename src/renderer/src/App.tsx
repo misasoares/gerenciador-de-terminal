@@ -10,6 +10,7 @@ import { StatusBar } from './components/StatusBar'
 import { Workspace } from './components/Workspace'
 import { addProjectFlow } from './flows'
 import { useUi } from './store'
+import { REMOTE } from './view'
 
 export function App() {
   const ready = useUi((s) => s.app !== null)
@@ -24,7 +25,8 @@ export function App() {
       }}
       onDrop={(e) => {
         const file = e.dataTransfer.files[0]
-        if (!file) return
+        // janela remota: a pasta arrastada é do Mac, não da máquina
+        if (!file || REMOTE) return
         e.preventDefault()
         void addProjectFlow(window.gt.pathForFile(file))
       }}

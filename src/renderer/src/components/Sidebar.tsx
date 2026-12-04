@@ -9,6 +9,7 @@ import { STATUS_DOT } from './PaneHeader'
 import { textOn } from '../header'
 import { useMotionPreset } from '../use-motion'
 import { otherWorkspaces, type OtherWorkspace } from '../workspaces-model'
+import { REMOTE } from '../view'
 
 function Summary({ s }: { s: ProjectItem['summary'] }) {
   return (
@@ -89,7 +90,10 @@ function Tree() {
   return (
     <>
       <div className="sb-title">
-        <span>PROJETOS{model.projects.length === 0 && <span className="sb-dim"> nenhum ainda</span>}</span>
+        <span>
+          PROJETOS{model.projects.length === 0 && <span className="sb-dim"> nenhum ainda</span>}
+          {REMOTE && <span className="sb-remote" title="sessões rodando na máquina remota">remoto · {REMOTE.label}</span>}
+        </span>
         <button className="sb-mini" title="Adicionar projeto" onClick={() => void addProjectFlow()}>
           +
         </button>

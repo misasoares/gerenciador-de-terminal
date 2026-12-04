@@ -561,3 +561,10 @@ button:not(.island):active, .tab:active, .sb-session:active, .theme-card:active,
 .switch-knob { position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: var(--fg-on-accent); transition: transform 0.15s; }
 .switch.on .switch-knob { transform: translateX(13px); }
 .mp-switch { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
+
+/* janela de conexão remota */
+.sb-remote { margin-left: 8px; padding: 1px 6px; border-radius: var(--radius-sm); font-size: 10px; letter-spacing: 0; text-transform: none; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--fg); }
+.remote-folder-head { padding: 10px 12px 6px; }
+.remote-folder-title { font-weight: 600; }
+.remote-folder-path { color: var(--fg-dim); font-size: var(--text-sm); word-break: break-all; }
+.remote-folder .modal-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 12px; }

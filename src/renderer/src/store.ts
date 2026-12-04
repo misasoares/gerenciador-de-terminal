@@ -43,6 +43,8 @@ export type Modal =
   | { kind: 'palette' }
   | { kind: 'setup' }
   | { kind: 'file-picker'; root: string }
+  /** janela remota: seletor de pasta da máquina para cadastrar projeto */
+  | { kind: 'remote-folder' }
   | { kind: 'workspace-name'; mode: 'create' | 'rename' }
   | { kind: 'conversations'; paths: string[]; title: string; accountId?: string | null; replacePaneId?: string; projectPaths?: string[] }
   | { kind: 'release-notes'; version: string; notes: string }

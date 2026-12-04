@@ -27,6 +27,8 @@ export type ClientRequest =
   | { t: 'file.read'; path: string }
   | { t: 'file.write'; path: string; content: string; expectedMtimeMs: number | null }
   | { t: 'file.list'; root: string }
+  /** pastas de um diretório da máquina do daemon ('~' = pasta pessoal) */
+  | { t: 'dir.list'; path: string }
   | { t: 'file.exists'; cwd: string; paths: string[]; bases?: string[] }
   | { t: 'file.watch'; path: string }
   | { t: 'file.unwatch'; path: string }

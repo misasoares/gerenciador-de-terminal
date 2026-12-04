@@ -6,8 +6,14 @@ import { closeDeadPane, closeTab, setTabColor, moveToTab, openNewPane, openNewSe
 import type { ProjectItem, SessionItem, WorktreeItem } from './sidebar-model'
 import { getUi, setUi, showError } from './store'
 import { teamPaneId } from './team-model'
+import { REMOTE } from './view'
 
 export async function addProjectFlow(dir?: string): Promise<void> {
+  // janela remota: a pasta é da máquina, escolhida no seletor do app
+  if (!dir && REMOTE) {
+    setUi({ modal: { kind: 'remote-folder' } })
+    return
+  }
   try {
     const path = dir ?? (await window.gt.pickFolder())
     if (!path) return
@@ -49,7 +55,7 @@ export async function worktreeMenu(p: ProjectItem, w: WorktreeItem): Promise<voi
     { id: 'shell', label: 'Terminal comum' },
     { id: 'conv', label: 'Conversas desta worktree…' },
     { id: 'file', label: 'Abrir arquivo…' },
-    { id: 'finder', label: 'Abrir no Finder' },
+    ...(REMOTE ? [] : [{ id: 'finder', label: 'Abrir no Finder' }]),
     { id: '-', label: '' },
     { id: 'remove', label: 'Remover worktree…', enabled: !w.isMain },
   ])

@@ -16,6 +16,7 @@ import { PaneManager, buildPaneEnv, type PaneRecord } from './panes'
 import { loadPersisted, savePersisted, type Persisted } from './persist'
 import { ProjectRegistry } from './projects'
 import { startServer, type Conn, type RpcServer } from './server'
+import { listDirs } from './dirs'
 import type { OutboxOptions } from './outbox'
 import { checkRemove, removeWorktree } from './worktree-remove'
 import { uniqueName } from './workspaces'
@@ -1144,6 +1145,8 @@ export class Daemon {
         return writeFile(req.path, req.content, req.expectedMtimeMs)
       case 'file.list':
         return listFiles(req.root)
+      case 'dir.list':
+        return listDirs(req.path, this.o.userHome)
       case 'file.exists':
         return existing(req.cwd, req.paths, req.bases ?? [])
       case 'file.watch':

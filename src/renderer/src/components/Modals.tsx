@@ -8,6 +8,7 @@ import { Palette } from './Palette'
 import { SetupWizard } from './SetupWizard'
 import { ConversationsModal } from './ConversationsModal'
 import { FilePicker } from './FilePicker'
+import { RemoteFolderPicker } from './RemoteFolderPicker'
 import { WorkspaceNameModal } from './WorkspaceNameModal'
 import { ReleaseNotesModal } from './ReleaseNotesModal'
 import { revealPane } from '../actions'
@@ -40,6 +41,7 @@ function ModalSwitch({ modal, app }: { modal: Modal; app: AppState }) {
   if (modal.kind === 'setup') return <SetupWizard />
   if (modal.kind === 'conversations') return <ConversationsModal {...modal} />
   if (modal.kind === 'file-picker') return <FilePicker root={modal.root} />
+  if (modal.kind === 'remote-folder') return <RemoteFolderPicker />
   if (modal.kind === 'release-notes') return <ReleaseNotesModal version={modal.version} notes={modal.notes} />
   if (modal.kind === 'workspace-name') {
     const current = app.workspaces.find((w) => w.id === app.workspaceId)?.name ?? ''
