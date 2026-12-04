@@ -6,7 +6,8 @@ import { dockBadge, noticesFor, throttleNotices } from './attention'
 import { panesToAutoClose } from './focus'
 import { headerView } from './header'
 import { leaves } from './layout'
-import { getUi, setLayoutOwner, setUi, showError } from './store'
+import { getUi, setLayoutOwner, setUi } from './store'
+import { errorMessage } from './api'
 import { startFocusSync } from './focus-sync'
 import { syncKeybindings } from './shortcuts'
 import { terminals } from './terminals'
@@ -153,7 +154,8 @@ function bootWorkspace(): void {
         void resumeAll().then((n) => setUi({ updateNotice: updatedNotice(v, n) }))
       }
     })
-    .catch(showError)
+    // o app ainda não montou: um erro comum não apareceria; a tela de conexão mostra o motivo
+    .catch((e) => setUi({ bootError: errorMessage(e) }))
 }
 
 /** janela flutuante: um painel só; não grava layout nem dispara notificações/badge (a janela do espaço cuida) */
@@ -198,7 +200,8 @@ function bootFloat(paneId: string): void {
       setUi((s) => ({ app: s.app ?? app, connected: true }))
       applyAppearance(getUi().app?.settings ?? app.settings)
     })
-    .catch(showError)
+    // o app ainda não montou: um erro comum não apareceria; a tela de conexão mostra o motivo
+    .catch((e) => setUi({ bootError: errorMessage(e) }))
 }
 
 if (view === 'reopen') {

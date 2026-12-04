@@ -83,6 +83,11 @@ export class RpcClient {
     this.sock.end()
   }
 
+  /** derruba o socket na hora (sem esperar o daemon): os pedidos pendentes falham e o onClose dispara */
+  destroy(): void {
+    this.sock.destroy()
+  }
+
   private dispatch(m: ServerMessage): void {
     if (m.t === 'reply') {
       const p = this.pending.get(m.id)

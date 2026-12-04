@@ -30,6 +30,8 @@ export interface UiState {
   machine: MachineView | null
   /** consumidores: só chega com o painel do chip aberto */
   machineDetail: MachineDetail | null
+  /** o primeiro pedido de estado ao daemon falhou: a tela de conexão mostra o motivo */
+  bootError: string | null
 }
 
 export type Modal =
@@ -45,7 +47,7 @@ export type Modal =
   | { kind: 'conversations'; paths: string[]; title: string; accountId?: string | null; replacePaneId?: string; projectPaths?: string[] }
   | { kind: 'release-notes'; version: string; notes: string }
 
-let state: UiState = { app: null, connected: false, versionMismatch: null, focusedPaneId: null, newSession: null, error: null, sidebarCollapsed: false, flashPaneId: null, modal: null, renamingPaneId: null, missingResume: [], desktopMismatch: false, motion: 'subtle', update: { kind: 'idle' }, updateNotice: null, machine: null, machineDetail: null }
+let state: UiState = { app: null, connected: false, versionMismatch: null, focusedPaneId: null, newSession: null, error: null, sidebarCollapsed: false, flashPaneId: null, modal: null, renamingPaneId: null, missingResume: [], desktopMismatch: false, motion: 'subtle', update: { kind: 'idle' }, updateNotice: null, machine: null, machineDetail: null, bootError: null }
 const subs = new Set<() => void>()
 
 const subscribe = (cb: () => void) => {

@@ -83,6 +83,10 @@ button.primary { background: var(--accent); color: var(--fg-on-accent); }
 button.danger { background: var(--danger); color: var(--fg-on-accent); }
 button:disabled { opacity: 0.5; cursor: default; }
 .loading, .empty { display: grid; place-items: center; height: 100%; color: var(--fg-dim); }
+.connect-screen { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; height: 100%; padding: 24px; text-align: center; color: var(--fg-dim); }
+.connect-title { color: var(--fg); font-weight: 600; }
+.connect-detail { max-width: 520px; color: var(--fg-dim); overflow-wrap: anywhere; user-select: text; }
+.connect-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 6px; }
 
 .app { display: flex; height: 100%; }
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }

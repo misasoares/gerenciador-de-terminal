@@ -253,6 +253,7 @@ ipcMain.handle('gt:openExternal', async (_e, url: string) => {
   if (/^https?:\/\//i.test(url)) await shell.openExternal(url)
 })
 ipcMain.handle('gt:restartDaemon', (e) => manager.linkFor(e).shutdownDaemon(true))
+ipcMain.handle('gt:reconnect', (e) => manager.linkFor(e).reconnect())
 ipcMain.on('gt:notify', (e, o: { paneId: string; title: string; body: string }) => {
   if (!Notification.isSupported()) return
   // o painel é do espaço da janela que avisou: o clique reabre essa janela se ela tiver fechado

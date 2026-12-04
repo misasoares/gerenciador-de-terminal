@@ -33,6 +33,8 @@ export interface GtApi {
   openPath(p: string): Promise<void>
   openExternal(url: string): Promise<void>
   restartDaemon(): Promise<void>
+  /** derruba a conexão desta janela com o daemon e conecta de novo */
+  reconnect(): Promise<void>
   notify(o: { paneId: string; title: string; body: string }): void
   setBadge(text: string): void
   onReveal(cb: (paneId: string) => void): () => void

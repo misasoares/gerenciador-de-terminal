@@ -1,5 +1,6 @@
 import { AnimatePresence } from 'motion/react'
 import { AttentionIsland } from './components/AttentionIsland'
+import { ConnectScreen } from './components/ConnectScreen'
 import { EmptyState } from './components/EmptyState'
 import { HooksBanner } from './components/HooksBanner'
 import { Modals } from './components/Modals'
@@ -14,7 +15,7 @@ export function App() {
   const ready = useUi((s) => s.app !== null)
   const hasProjects = useUi((s) => (s.app?.projects.length ?? 0) > 0)
   const newSession = useUi((s) => s.newSession)
-  if (!ready) return <div className="loading">Conectando ao daemon…</div>
+  if (!ready) return <ConnectScreen />
   return (
     <div
       className="app"

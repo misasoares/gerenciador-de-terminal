@@ -205,16 +205,18 @@ export function chooseConversationFor(paneId: string): void {
   })
 }
 
-export async function restartDaemonFlow(): Promise<void> {
+/** devolve true se reiniciou (false = cancelado na confirmação) */
+export async function restartDaemonFlow(): Promise<boolean> {
   const working = (getUi().app?.panes ?? []).filter((p) => p.claude?.status === 'working').length
   const r = await window.gt.confirm({
     message: 'Reiniciar o daemon?',
     detail: `Todas as sessões serão finalizadas e poderão ser retomadas em seguida.${working ? `\n\n${working} sessão(ões) 🟢 ainda estão trabalhando.` : ''}`,
     confirmLabel: 'Reiniciar',
   })
-  if (!r.ok) return
+  if (!r.ok) return false
   setUi({ versionMismatch: null })
   await window.gt.restartDaemon()
+  return true
 }
 
 /** ação do item de atualização da barra de status */

@@ -9,6 +9,7 @@ import { FilePane } from './FilePane'
 import { FloatControls } from './FloatControls'
 import { PaneFrame } from './PaneFrame'
 import { STATUS_DOT } from './PaneHeader'
+import { ConnectScreen } from './ConnectScreen'
 
 /** janela flutuante: um painel só, com cabeçalho que arrasta a janela */
 export function FloatView({ paneId }: { paneId: string }) {
@@ -25,7 +26,7 @@ export function FloatView({ paneId }: { paneId: string }) {
     document.documentElement.style.setProperty('--glass-alpha', String(opacity))
   }, [opacity])
   const h = useMemo(() => (pane && projects && accounts ? headerView(pane, { projects, accounts, userHome }) : null), [pane, projects, accounts, userHome])
-  if (!ready) return <div className="loading">Conectando ao daemon…</div>
+  if (!ready) return <ConnectScreen />
   if (isFilePane(paneId)) {
     return (
       <div className="float-root">

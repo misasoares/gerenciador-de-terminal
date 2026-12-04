@@ -87,6 +87,44 @@ describe('tempo limite', () => {
   })
 })
 
+describe('reconectar à mão', () => {
+  it('reconnect derruba o cliente atual e conecta de novo', async () => {
+    const { DaemonLink } = await import('../../src/main/daemon-link')
+    const p = sock()
+    let hellos = 0
+    server = await startServer(p, (req) => {
+      if (req.t === 'hello') hellos++
+      return req.t === 'state.get' ? 'estado' : { protocolVersion: PROTOCOL_VERSION, buildId: 'test' }
+    })
+    const events: string[] = []
+    const link = new DaemonLink({ socketPath: p, daemonScript: '/nao/usado', onEvent: (e) => events.push(e.t), spawnDaemon: () => {} })
+    await link.start()
+    await link.reconnect()
+    expect(events.indexOf('disconnected')).toBeGreaterThanOrEqual(0)
+    expect(events.indexOf('reconnected')).toBeGreaterThan(events.indexOf('disconnected'))
+    expect(hellos).toBe(2)
+    await expect(link.request({ t: 'state.get' })).resolves.toBe('estado')
+    link.close()
+  })
+
+  it('reconnect falha quando o daemon aceita a conexão mas não responde o hello', async () => {
+    const { DaemonLink } = await import('../../src/main/daemon-link')
+    const p = sock()
+    let hellos = 0
+    server = await startServer(p, (req) => {
+      if (req.t !== 'hello') return null
+      hellos++
+      return hellos === 1 ? { protocolVersion: PROTOCOL_VERSION, buildId: 'test' } : new Promise(() => {})
+    })
+    const link = new DaemonLink({ socketPath: p, daemonScript: '/nao/usado', onEvent: () => {}, spawnDaemon: () => {}, helloTimeoutMs: 200 })
+    await link.start()
+    const t0 = Date.now()
+    await expect(link.reconnect()).rejects.toThrow('tempo esgotado esperando o daemon')
+    expect(Date.now() - t0).toBeLessThan(2000)
+    link.close()
+  })
+})
+
 describe('aviso de versão', () => {
   it('buildId diferente dispara version-mismatch', async () => {
     const { DaemonLink } = await import('../../src/main/daemon-link')

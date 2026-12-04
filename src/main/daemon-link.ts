@@ -39,9 +39,21 @@ export class DaemonLink {
   private client: RpcClient | null = null
   private quitting = false
   private reconnecting = false
+  /** quem chamou reconnect() espera o resultado da próxima tentativa de conexão */
+  private attemptWaiters: { resolve: () => void; reject: (e: Error) => void }[] = []
 
   /** workspaceId: espaço da janela dona desta conexão (ausente = conexão de serviço / 'principal') */
-  constructor(private o: { socketPath: string; daemonScript: string; workspaceId?: string; onEvent(e: BridgeEvent): void; spawnDaemon?: () => void }) {}
+  constructor(
+    private o: {
+      socketPath: string
+      daemonScript: string
+      workspaceId?: string
+      onEvent(e: BridgeEvent): void
+      spawnDaemon?: () => void
+      /** tempo limite do hello (padrão: o de um pedido comum); os testes encurtam */
+      helloTimeoutMs?: number
+    },
+  ) {}
 
   async start(): Promise<void> {
     await this.connectOnce(false)
@@ -57,9 +69,23 @@ export class DaemonLink {
     this.client?.send(req)
   }
 
+  /**
+   * Derruba a conexão atual e conecta de novo ("Tentar de novo" da tela de conexão). Resolve quando o
+   * hello novo respondeu e rejeita se a próxima tentativa falhar; o laço de reconexão continua tentando.
+   * Recarregar a janela não basta: o socket com o daemon vive aqui, no processo principal.
+   */
+  reconnect(): Promise<void> {
+    if (this.quitting) return Promise.reject(new Error('conexão fechada'))
+    const done = new Promise<void>((resolve, reject) => this.attemptWaiters.push({ resolve, reject }))
+    if (this.client) this.client.destroy() // o onClose avisa 'disconnected' e entra no laço de reconexão
+    else void this.reconnectLoop()
+    return done
+  }
+
   /** a janela fechou: solta a conexão sem reconectar (o daemon segue vivo) */
   close(): void {
     this.quitting = true
+    this.settleAttempt(new Error('conexão fechada'))
     this.client?.close()
     this.client = null
   }
@@ -74,9 +100,12 @@ export class DaemonLink {
     const client = await ensureDaemon(this.o.socketPath, this.o.spawnDaemon ?? (() => spawnDetached(this.o.daemonScript, process.env)))
     let hello: { protocolVersion: number; buildId?: string }
     try {
-      hello = await client.request<{ protocolVersion: number; buildId?: string }>({ t: 'hello', role: 'app', version: PROTOCOL_VERSION, ...(this.o.workspaceId ? { workspaceId: this.o.workspaceId } : {}) })
+      hello = await client.request<{ protocolVersion: number; buildId?: string }>(
+        { t: 'hello', role: 'app', version: PROTOCOL_VERSION, ...(this.o.workspaceId ? { workspaceId: this.o.workspaceId } : {}) },
+        this.o.helloTimeoutMs,
+      )
     } catch (e) {
-      client.close()
+      client.destroy() // daemon que não respondeu o hello pode não ler mais nada: não espera o fim educado
       throw e
     }
     // só vira o cliente ativo depois do hello; um cliente antigo que feche não derruba o novo
@@ -97,6 +126,15 @@ export class DaemonLink {
     if (isReconnect) this.o.onEvent({ t: 'reconnected' })
   }
 
+  private settleAttempt(err: Error | null): void {
+    const waiters = this.attemptWaiters
+    this.attemptWaiters = []
+    for (const w of waiters) {
+      if (err) w.reject(err)
+      else w.resolve()
+    }
+  }
+
   private async reconnectLoop(): Promise<void> {
     if (this.reconnecting) return
     this.reconnecting = true
@@ -104,8 +142,10 @@ export class DaemonLink {
       while (!this.quitting) {
         try {
           await this.connectOnce(true)
+          this.settleAttempt(null)
           return
-        } catch {
+        } catch (e) {
+          this.settleAttempt(e instanceof Error ? e : new Error(String(e)))
           await sleep(1000)
         }
       }
