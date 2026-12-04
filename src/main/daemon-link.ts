@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
 import { RpcClient } from '../shared/rpc-client'
-import { BUILD_ID } from '../shared/build'
+import { APP_VERSION, BUILD_ID } from '../shared/build'
+import { compatible, describeVersion, type HelloInfo, type LinkMode } from '../shared/version-rule'
 import { PROTOCOL_VERSION, type BridgeEvent, type ClientRequest } from '../shared/protocol'
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -52,6 +53,12 @@ export class DaemonLink {
       spawnDaemon?: () => void
       /** tempo limite do hello (padrão: o de um pedido comum); os testes encurtam */
       helloTimeoutMs?: number
+      /** como obter um cliente conectado; ausente = local (sobe o daemon se preciso, como sempre) */
+      connect?: () => Promise<RpcClient>
+      /** regra de versão do hello; padrão 'local' */
+      mode?: LinkMode
+      /** espera antes da tentativa n do laço de reconexão; padrão 1 s fixo (local) */
+      retryDelay?: (attempt: number) => number
     },
   ) {}
 
@@ -97,10 +104,12 @@ export class DaemonLink {
   }
 
   private async connectOnce(isReconnect: boolean): Promise<void> {
-    const client = await ensureDaemon(this.o.socketPath, this.o.spawnDaemon ?? (() => spawnDetached(this.o.daemonScript, process.env)))
-    let hello: { protocolVersion: number; buildId?: string }
+    const client = this.o.connect
+      ? await this.o.connect()
+      : await ensureDaemon(this.o.socketPath, this.o.spawnDaemon ?? (() => spawnDetached(this.o.daemonScript, process.env)))
+    let hello: HelloInfo
     try {
-      hello = await client.request<{ protocolVersion: number; buildId?: string }>(
+      hello = await client.request<HelloInfo>(
         { t: 'hello', role: 'app', version: PROTOCOL_VERSION, ...(this.o.workspaceId ? { workspaceId: this.o.workspaceId } : {}) },
         this.o.helloTimeoutMs,
       )
@@ -120,8 +129,9 @@ export class DaemonLink {
       this.o.onEvent({ t: 'disconnected' })
       void this.reconnectLoop()
     })
-    if (hello.protocolVersion !== PROTOCOL_VERSION || hello.buildId !== BUILD_ID) {
-      this.o.onEvent({ t: 'version-mismatch', daemon: `v${hello.protocolVersion} · ${hello.buildId ?? '?'}`, app: `v${PROTOCOL_VERSION} · ${BUILD_ID}` })
+    const mine = { protocolVersion: PROTOCOL_VERSION, buildId: BUILD_ID, appVersion: APP_VERSION }
+    if (!compatible(hello, mine, this.o.mode ?? 'local')) {
+      this.o.onEvent({ t: 'version-mismatch', daemon: describeVersion(hello), app: describeVersion(mine) })
     }
     if (isReconnect) this.o.onEvent({ t: 'reconnected' })
   }
@@ -139,6 +149,7 @@ export class DaemonLink {
     if (this.reconnecting) return
     this.reconnecting = true
     try {
+      let attempt = 0
       while (!this.quitting) {
         try {
           await this.connectOnce(true)
@@ -146,7 +157,7 @@ export class DaemonLink {
           return
         } catch (e) {
           this.settleAttempt(e instanceof Error ? e : new Error(String(e)))
-          await sleep(1000)
+          await sleep(this.o.retryDelay ? this.o.retryDelay(attempt++) : 1000)
         }
       }
     } finally {

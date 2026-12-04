@@ -1,10 +1,13 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { RpcClient } from '../../src/shared/rpc-client'
+import { backoffMs } from '../../src/main/remote/connection'
 import { ensureDaemon } from '../../src/main/daemon-link'
 import { startServer, type RpcServer } from '../../src/daemon/server'
 import { PROTOCOL_VERSION } from '../../src/shared/protocol'
+import { waitFor } from '../helpers/wait'
 
 let server: RpcServer | null = null
 afterEach(async () => { await server?.close(); server = null })
@@ -133,7 +136,7 @@ describe('aviso de versão', () => {
     const events: { t: string }[] = []
     const link = new DaemonLink({ socketPath: p, daemonScript: '/nao/usado', onEvent: (e) => events.push(e), spawnDaemon: () => {} })
     await link.start()
-    expect(events).toContainEqual({ t: 'version-mismatch', daemon: `v${PROTOCOL_VERSION} · outro-build`, app: `v${PROTOCOL_VERSION} · test` })
+    expect(events).toContainEqual({ t: 'version-mismatch', daemon: `? · v${PROTOCOL_VERSION} · outro-build`, app: `0.0.0-teste · v${PROTOCOL_VERSION} · test` })
     await link.shutdownDaemon(false)
   })
 })
@@ -155,5 +158,68 @@ describe('espaços: uma DaemonLink por janela', () => {
     await new Promise((r) => setTimeout(r, 1500))
     expect(server.conns.size).toBe(0)
     expect(events).not.toContain('disconnected')
+  })
+})
+
+describe('conexão remota', () => {
+  it('modo remoto nunca chama spawnDaemon', async () => {
+    const { DaemonLink } = await import('../../src/main/daemon-link')
+    const p = sock()
+    let tries = 0
+    const spawnDaemon = vi.fn()
+    const connect = async () => {
+      tries++
+      if (tries === 3) server = await startServer(p, () => ({ protocolVersion: PROTOCOL_VERSION, buildId: 'linux', appVersion: '0.0.0-teste' }))
+      return RpcClient.connect(p)
+    }
+    const link = new DaemonLink({ socketPath: p, daemonScript: '/nao/usado', onEvent: () => {}, spawnDaemon, connect, mode: 'remote', retryDelay: () => 10 })
+    await expect(link.start()).rejects.toThrow()
+    await link.reconnect().catch(() => {})
+    await waitFor(() => tries >= 3)
+    await waitFor(async () => (await link.request({ t: 'state.get' }).then(() => true, () => false)))
+    expect(spawnDaemon).not.toHaveBeenCalled()
+    link.close()
+  })
+
+  it('modo remoto: buildId diferente com mesma versão não avisa', async () => {
+    const { DaemonLink } = await import('../../src/main/daemon-link')
+    const p = sock()
+    server = await startServer(p, () => ({ protocolVersion: PROTOCOL_VERSION, buildId: 'linux', appVersion: '0.0.0-teste' }))
+    const events: string[] = []
+    const link = new DaemonLink({ socketPath: p, daemonScript: '/nao/usado', onEvent: (e) => events.push(e.t), connect: () => RpcClient.connect(p), mode: 'remote' })
+    await link.start()
+    expect(events).not.toContain('version-mismatch')
+    link.close()
+  })
+
+  it('modo remoto: versão do app diferente avisa version-mismatch', async () => {
+    const { DaemonLink } = await import('../../src/main/daemon-link')
+    const p = sock()
+    server = await startServer(p, () => ({ protocolVersion: PROTOCOL_VERSION, buildId: 'linux', appVersion: '0.8.2' }))
+    const events: { t: string; daemon?: string }[] = []
+    const link = new DaemonLink({ socketPath: p, daemonScript: '/nao/usado', onEvent: (e) => events.push(e), connect: () => RpcClient.connect(p), mode: 'remote' })
+    await link.start()
+    expect(events).toContainEqual(expect.objectContaining({ t: 'version-mismatch', daemon: `0.8.2 · v${PROTOCOL_VERSION} · linux` }))
+    link.close()
+  })
+
+  it('espera cresce até 15 s', async () => {
+    vi.useFakeTimers()
+    try {
+      const { DaemonLink } = await import('../../src/main/daemon-link')
+      const at: number[] = []
+      const connect = async () => {
+        at.push(Date.now())
+        throw new Error('fora do ar')
+      }
+      const link = new DaemonLink({ socketPath: '/nao', daemonScript: '/nao', onEvent: () => {}, connect, mode: 'remote', retryDelay: backoffMs })
+      void link.reconnect().catch(() => {})
+      for (let i = 0; i < 7; i++) await vi.advanceTimersByTimeAsync(15_000)
+      const gaps = at.slice(1).map((t, i) => t - at[i])
+      expect(gaps.slice(0, 6)).toEqual([1000, 2000, 4000, 8000, 15000, 15000])
+      link.close()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
