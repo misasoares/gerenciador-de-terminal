@@ -1,10 +1,11 @@
 import { app, BrowserWindow, dialog, Notification, screen, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import path from 'node:path'
 import type { WorkspaceCommand } from '../shared/bridge'
+import type { BridgeEvent } from '../shared/protocol'
 import type { FloatSpec, WorkspaceSummary } from '../shared/types'
 import { allDesksOptions, fitBounds, floatHome, floatWindowOptions, syncFloats, windowOpacity } from './float-model'
 import { applyGlass, type GlassLib } from './glass'
-import { DaemonLink } from './daemon-link'
+import type { DaemonLink } from './daemon-link'
 import { NotifyKeeper } from './notify-keeper'
 import { closeDialogText, closedNoticeText } from './workspaces-model'
 
@@ -31,8 +32,10 @@ interface Entry {
 }
 
 export interface WindowManagerOptions {
-  socketPath: string
-  daemonScript: string
+  /** conexão de uma janela (espaço ou flutuante) com o daemon deste contexto */
+  makeLink(wsId: string, onEvent: (e: BridgeEvent) => void): DaemonLink
+  /** janelas de uma conexão remota: vai na query (a interface sabe que é remota) e no título */
+  remote: { key: string; label: string } | null
   /** conexão sem espaço: lista, cria espaços e atende a tela de reabrir */
   service: DaemonLink
   /** no Linux fechar a última janela encerra a interface */
@@ -100,13 +103,23 @@ export class WindowManager {
     return !!this.chooser && BrowserWindow.fromWebContents(e.sender) === this.chooser
   }
 
+  /** a janela do IPC é deste gerente (espaço, flutuante ou tela de reabrir) */
+  owns(e: IpcMainEvent | IpcMainInvokeEvent): boolean {
+    const win = BrowserWindow.fromWebContents(e.sender)
+    return !!win && this.windows().includes(win)
+  }
+
+  private titleOf(id: string): string {
+    return this.o.remote ? `${this.o.remote.label} — ${this.nameOf(id)}` : `${TITLE} — ${this.nameOf(id)}`
+  }
+
   private nameOf(id: string): string {
     return this.summary.find((w) => w.id === id)?.name ?? id
   }
 
   private load(win: BrowserWindow, query: Record<string, string>): void {
     // sem composição por GPU (Linux sem aceleração), o renderer não anima desfoque
-    query = { ...query, gpu: String(app.getGPUFeatureStatus().gpu_compositing).startsWith('enabled') ? '1' : '0' }
+    query = { ...query, gpu: String(app.getGPUFeatureStatus().gpu_compositing).startsWith('enabled') ? '1' : '0', ...(this.o.remote ? { remote: this.o.remote.key, rlabel: this.o.remote.label } : {}) }
     const qs = new URLSearchParams(query).toString()
     if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(`${process.env.ELECTRON_RENDERER_URL}?${qs}`)
     else void win.loadFile(path.join(__dirname, '../renderer/index.html'), { query })
@@ -131,7 +144,7 @@ export class WindowManager {
       ...(transparent ? { transparent: true, backgroundColor: '#00000000' } : { backgroundColor: this.background }),
       // ⌘+clique vindo da flutuante: no mac a janela inativa não ativa e, sem isso, o clique se perde
       acceptFirstMouse: true,
-      title: `${TITLE} — ${this.nameOf(id)}`,
+      title: this.titleOf(id),
       webPreferences: { preload: path.join(__dirname, '../preload/index.js'), sandbox: false, plugins: true }, // plugins: visualizador de PDF do painel de arquivo
     })
     win.on('page-title-updated', (ev) => ev.preventDefault())
@@ -142,18 +155,13 @@ export class WindowManager {
       })
     }
     const keeper = new NotifyKeeper()
-    const link = new DaemonLink({
-      socketPath: this.o.socketPath,
-      daemonScript: this.o.daemonScript,
-      workspaceId: id,
-      onEvent: (e) => {
-        if (e.t === 'usage.alert') return // o aviso de uso sai uma vez só, pela conexão de serviço
-        if (e.t === 'state') {
-          const name = e.state.workspaces.find((w) => w.id === id)?.name
-          if (name && !win.isDestroyed()) win.setTitle(`${TITLE} — ${name}`)
-        }
-        if (!win.isDestroyed()) win.webContents.send('gt:event', e)
-      },
+    const link = this.o.makeLink(id, (e) => {
+      if (e.t === 'usage.alert') return // o aviso de uso sai uma vez só, pela conexão de serviço
+      if (e.t === 'state') {
+        const name = e.state.workspaces.find((w) => w.id === id)?.name
+        if (name && !win.isDestroyed()) win.setTitle(this.o.remote ? `${this.o.remote.label} — ${name}` : `${TITLE} — ${name}`)
+      }
+      if (!win.isDestroyed()) win.webContents.send('gt:event', e)
     })
     const entry: Entry = { id, win, link, keeper, closing: false }
     this.entries.set(id, entry)
@@ -173,6 +181,11 @@ export class WindowManager {
     try {
       await link.start()
     } catch (e) {
+      // remota: a janela fica, mostrando o estado da conexão, e o laço de reconexão segue tentando
+      if (this.o.remote) {
+        void link.reconnect().catch(() => {})
+        return
+      }
       entry.closing = true
       win.destroy()
       throw e
@@ -334,13 +347,8 @@ export class WindowManager {
       webPreferences: { preload: path.join(__dirname, '../preload/index.js'), sandbox: false, plugins: true }, // plugins: visualizador de PDF do painel de arquivo
     })
     applyPrefs(win, f)
-    const link = new DaemonLink({
-      socketPath: this.o.socketPath,
-      daemonScript: this.o.daemonScript,
-      workspaceId: wsId,
-      onEvent: (e) => {
-        if (e.t !== 'usage.alert' && !win.isDestroyed()) win.webContents.send('gt:event', e)
-      },
+    const link = this.o.makeLink(wsId, (e) => {
+      if (e.t !== 'usage.alert' && !win.isDestroyed()) win.webContents.send('gt:event', e)
     })
     const entry: FloatEntry = { win, link, spec: f, wsId, closing: false }
     this.floats.set(f.paneId, entry)

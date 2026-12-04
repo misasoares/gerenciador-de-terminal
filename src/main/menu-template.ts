@@ -10,7 +10,27 @@ export interface MenuOptions {
   /** resumo dos espaços para o menu Janela (✓ nos abertos) */
   workspaces?: WorkspaceSummary[]
   openWorkspace?(id: string): void
+  /** espaços de cada conexão remota aberta, abaixo dos locais */
+  remoteGroups?: MenuGroup[]
+  openRemoteWorkspace?(key: string, id: string): void
+  connectRemote?(): void
+  disconnect?(key: string): void
 }
+
+/** uma conexão remota no menu: cabeçalho com o nome, os espaços dela e "Desconectar" */
+export interface MenuGroup {
+  key: string
+  label: string
+  workspaces: WorkspaceSummary[]
+}
+
+const remoteItems = (groups: MenuGroup[], o: MenuOptions): MenuItemConstructorOptions[] =>
+  groups.flatMap((g) => [
+    { type: 'separator' as const },
+    { label: g.label, enabled: false },
+    ...workspaceItems(g.workspaces, (id) => o.openRemoteWorkspace?.(g.key, id)),
+    { label: 'Desconectar', click: () => o.disconnect?.(g.key) },
+  ])
 
 const workspaceItems = (list: WorkspaceSummary[], open: (id: string) => void): MenuItemConstructorOptions[] =>
   list.map((w) => ({ label: w.name, type: 'checkbox', checked: w.open, click: () => open(w.id) }))
@@ -103,7 +123,10 @@ export function menuTemplate(o: MenuOptions): MenuItemConstructorOptions[] {
         { role: 'zoom' },
         { type: 'separator' },
         ...workspaceItems(o.workspaces ?? [], (id) => o.openWorkspace?.(id)),
-        ...(o.workspaces?.length ? [{ type: 'separator' as const }] : []),
+        ...remoteItems(o.remoteGroups ?? [], o),
+        { type: 'separator' },
+        { label: 'Conectar a uma máquina remota…', click: () => o.connectRemote?.() },
+        { type: 'separator' },
         { role: 'front' },
       ],
     },

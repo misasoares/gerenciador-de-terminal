@@ -12,6 +12,7 @@ import { dockTemplate } from './menu-template'
 import { platformOf, resolveBindings, type Bindings } from '../shared/keybindings'
 import { NotifyKeeper } from './notify-keeper'
 import { WindowManager } from './windows'
+import { Contexts, type DaemonContext } from './contexts'
 import { handleMediaProtocol, registerMediaScheme } from './media-protocol'
 import { readWindowBg, readWindowDesktop, writeWindowBg, writeWindowDesktop } from './window-bg'
 import { fitWidth, listBackgrounds, removeBackground, userBgName } from './backgrounds'
@@ -43,13 +44,18 @@ const service = new DaemonLink({
 })
 
 const manager = new WindowManager({
-  socketPath,
-  daemonScript,
+  makeLink: (workspaceId, onEvent) => new DaemonLink({ socketPath, daemonScript, workspaceId, onEvent }),
+  remote: null,
   service,
   quitOnLastClose: platform !== 'mac',
   quit: () => app.quit(),
   notifications,
 })
+/** um contexto por daemon: o local (sempre) e um por conexão remota aberta */
+const contexts = new Contexts({ key: 'local', label: null, service, manager, remote: null, summary: [] })
+/** contexto da janela que mandou o IPC */
+const ctxOf = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): DaemonContext => contexts.ofEvent(e)
+
 /** fundo do último tema: a primeira janela da abertura já nasce na cor certa (sem retângulo escuro no Claro) */
 const windowBgFile = path.join(home, 'window-bg')
 manager.background = readWindowBg(windowBgFile)
@@ -67,7 +73,9 @@ const updater = new Updater({
   apiUrl: process.env.GT_UPDATE_URL ?? 'https://api.github.com/repos/misasoares/gerenciador-de-terminal/releases/latest',
   fetch: (url, init) => fetch(url, init),
   canWrite: () => !!updateTarget && canWriteTarget(updateTarget),
-  onStatus: (s) => manager.broadcast('gt:update', s),
+  onStatus: (s) => {
+    for (const c of contexts.all()) c.manager.broadcast('gt:update', s)
+  },
 })
 /** janela do último clique em "Atualizar": o diálogo de confirmação abre nela */
 let updateClickWin: BrowserWindow | undefined
@@ -136,21 +144,28 @@ async function startupAfterUpdate(version: string): Promise<void> {
   }
 }
 
-function onSummary(list: WorkspaceSummary[], askOnClose: boolean): void {
-  manager.summary = list
-  manager.syncFloats(list)
-  manager.askOnClose = askOnClose
-  app.dock?.setBadge(badgeTotal(list))
-  const key = JSON.stringify(list.map((w) => [w.id, w.name, w.open]))
+function onSummary(list: WorkspaceSummary[], askOnClose: boolean, ctx: DaemonContext = contexts.local): void {
+  ctx.summary = list
+  ctx.manager.summary = list
+  ctx.manager.syncFloats(list)
+  ctx.manager.askOnClose = askOnClose
+  // o badge do Dock soma o local e todas as conexões remotas
+  app.dock?.setBadge(badgeTotal(contexts.all().flatMap((c) => c.summary)))
+  const key = JSON.stringify(contexts.all().map((c) => [c.key, c.summary.map((w) => [w.id, w.name, w.open])]))
   if (key !== menuKey) {
     menuKey = key
     applyMenu()
   }
 }
 
+/** ação de menu para a janela em foco, no contexto dela */
+function sendMenu(action: string): boolean {
+  return contexts.ofWindow(BrowserWindow.getFocusedWindow()).manager.sendMenu(action) || manager.sendMenu(action)
+}
+
 function newWorkspace(): void {
   // o nome é pedido num modal do renderer; sem janela nenhuma, a tela de reabrir tem o "Novo espaço"
-  if (!manager.sendMenu('new-workspace')) manager.openChooser()
+  if (!sendMenu('new-workspace')) manager.openChooser()
 }
 
 function openWorkspace(id: string): void {
@@ -160,15 +175,35 @@ function openWorkspace(id: string): void {
 function applyMenu(): void {
   Menu.setApplicationMenu(
     buildMenu({
-      send: (a) => (a === 'new-workspace' ? newWorkspace() : void manager.sendMenu(a)),
+      send: (a) => (a === 'new-workspace' ? newWorkspace() : void sendMenu(a)),
       quitAll: () => void quitAll(),
       platform,
       bindings,
       workspaces: manager.summary,
       openWorkspace,
+      remoteGroups: contexts.remotes().map((c) => ({ key: c.key, label: c.label ?? c.key, workspaces: c.summary })),
+      openRemoteWorkspace: (key, id) => void contexts.get(key)?.manager.open(id).catch(showOpenError),
+      connectRemote: () => connectRemote(),
+      disconnect: (key) => void disconnectRemote(key),
     }),
   )
   app.dock?.setMenu(Menu.buildFromTemplate(dockTemplate({ workspaces: manager.summary, openWorkspace, newWorkspace })))
+}
+
+/** "Conectar a uma máquina remota…" (janela de conexão: Tarefa 2.8) */
+function connectRemote(): void {}
+
+/** desconecta uma conexão remota: as janelas dela fecham e as sessões seguem na máquina */
+async function disconnectRemote(key: string): Promise<void> {
+  const c = contexts.get(key)
+  if (!c?.remote) return
+  c.manager.quitting = true
+  for (const w of c.manager.windows()) w.close()
+  c.manager.detachAll()
+  c.service.close()
+  await c.remote.disconnect().catch(() => {})
+  contexts.remove(key)
+  applyMenu()
 }
 
 function showOpenError(e: unknown): void {
@@ -200,8 +235,8 @@ async function startup(): Promise<void> {
 
 const winOf = (e: Electron.IpcMainInvokeEvent) => BrowserWindow.fromWebContents(e.sender) ?? undefined
 
-ipcMain.handle('gt:request', (e, req: ClientRequest) => manager.linkFor(e).request(req))
-ipcMain.on('gt:send', (e, req: ClientRequest) => manager.linkFor(e).send(req))
+ipcMain.handle('gt:request', (e, req: ClientRequest) => ctxOf(e).manager.linkFor(e).request(req))
+ipcMain.on('gt:send', (e, req: ClientRequest) => ctxOf(e).manager.linkFor(e).send(req))
 ipcMain.handle('gt:pickFolder', async (e) => {
   const w = winOf(e)
   const r = w ? await dialog.showOpenDialog(w, { properties: ['openDirectory'] }) : await dialog.showOpenDialog({ properties: ['openDirectory'] })
@@ -252,16 +287,19 @@ ipcMain.handle('gt:openPath', async (_e, p: string) => {
 ipcMain.handle('gt:openExternal', async (_e, url: string) => {
   if (/^https?:\/\//i.test(url)) await shell.openExternal(url)
 })
-ipcMain.handle('gt:restartDaemon', (e) => manager.linkFor(e).shutdownDaemon(true))
-ipcMain.handle('gt:reconnect', (e) => manager.linkFor(e).reconnect())
+ipcMain.handle('gt:restartDaemon', (e) => ctxOf(e).manager.linkFor(e).shutdownDaemon(true))
+ipcMain.handle('gt:reconnect', (e) => ctxOf(e).manager.linkFor(e).reconnect())
 ipcMain.on('gt:notify', (e, o: { paneId: string; title: string; body: string }) => {
   if (!Notification.isSupported()) return
   // o painel é do espaço da janela que avisou: o clique reabre essa janela se ela tiver fechado
-  const wsId = manager.entryOf(e)?.id
+  const ctx = ctxOf(e)
+  const wsId = ctx.manager.entryOf(e)?.id
   if (!wsId) return
-  const n = new Notification({ title: o.title, body: o.body, silent: false })
+  // sessão remota: o título leva o nome do cliente
+  const title = ctx.label ? `${ctx.label.split(' · ')[0]} · ${o.title}` : o.title
+  const n = new Notification({ title, body: o.body, silent: false })
   notifications.keep(n)
-  n.on('click', () => void manager.reveal(wsId, o.paneId).catch(showOpenError))
+  n.on('click', () => void ctx.manager.reveal(wsId, o.paneId).catch(showOpenError))
   n.show()
 })
 ipcMain.on('gt:keybindings', (_e, b: Bindings) => {
@@ -275,7 +313,7 @@ ipcMain.handle('gt:openWorkspaces', async (e, ids: string[]) => {
   for (const id of ids) await manager.open(id)
   if (manager.isChooser(e)) manager.closeChooser()
 })
-ipcMain.handle('gt:focusFloat', (_e, paneId: string) => manager.focusFloat(paneId))
+ipcMain.handle('gt:focusFloat', (e, paneId: string) => ctxOf(e).manager.focusFloat(paneId))
 // tema do app: elementos nativos (rolagem, players, pdf, vidro) no mesmo esquema; janelas novas com o fundo do tema
 ipcMain.on('gt:appearance', (_e, o: { scheme: 'light' | 'dark'; follow: boolean; bg: string; desktop: boolean }) => {
   // modo mesa vale para janelas novas; as abertas só mudam ao reabrir
@@ -319,10 +357,11 @@ ipcMain.on('gt:rendererReady', (e) => {
   renderWaiters = []
   for (const f of w) f()
 })
-ipcMain.handle('gt:toWorkspace', (e, cmd: WorkspaceCommand) => manager.toWorkspace(e, cmd))
-ipcMain.handle('gt:revealIn', async (_e, workspaceId: string, paneId: string | null) => {
-  if (paneId) await manager.reveal(workspaceId, paneId)
-  else await manager.open(workspaceId)
+ipcMain.handle('gt:toWorkspace', (e, cmd: WorkspaceCommand) => ctxOf(e).manager.toWorkspace(e, cmd))
+ipcMain.handle('gt:revealIn', async (e, workspaceId: string, paneId: string | null) => {
+  const m = ctxOf(e).manager
+  if (paneId) await m.reveal(workspaceId, paneId)
+  else await m.open(workspaceId)
 })
 ipcMain.handle('gt:createWorkspace', async (e, name: string) => {
   const { id } = await service.request<{ id: string }>({ t: 'workspace.create', name })
@@ -342,15 +381,18 @@ async function quitAll(): Promise<void> {
   const w = BrowserWindow.getFocusedWindow()
   const r = w ? await dialog.showMessageBox(w, opts) : await dialog.showMessageBox(opts)
   if (r.response !== 0) return
-  manager.quitting = true
-  manager.detachAll()
+  // só o daemon local encerra: as sessões das máquinas remotas seguem rodando lá
+  for (const c of contexts.all()) {
+    c.manager.quitting = true
+    c.manager.detachAll()
+  }
   await service.shutdownDaemon(false)
   app.quit()
 }
 
 // ⌘Q / Sair: as janelas fecham sem perguntar e os espaços abertos voltam marcados na próxima vez
 app.on('before-quit', () => {
-  manager.quitting = true
+  for (const c of contexts.all()) c.manager.quitting = true
 })
 
 // mídia no painel de arquivo (imagem, vídeo, áudio, pdf): o esquema tem de existir antes do app ficar pronto
@@ -378,7 +420,7 @@ app.whenReady().then(async () => {
   }
   // mac: clique no Dock sem janelas → tela de reabrir (ou direto, com 1 espaço)
   app.on('activate', () => {
-    if (manager.windows().length === 0) void startup().catch(showOpenError)
+    if (contexts.all().every((c) => c.manager.windows().length === 0)) void startup().catch(showOpenError)
   })
 })
 
