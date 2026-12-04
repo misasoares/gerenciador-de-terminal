@@ -104,3 +104,27 @@ Nada: o repasse por `-O forward` funciona como desenhado, o Electron em modo Nod
 x64 (o plano B com Node do sistema não é necessário), o daemon nasce por shell de login e enxerga `claude` e
 `gh`, e sobrevive à sessão SSH que o criou. Para a fase 2, entram como requisitos do script de preparação:
 checar espaço em disco e ligar o `linger` (já previsto no `novo-cliente.sh`).
+
+## Fase 2 na prática (2026-12-04)
+
+Bancada `gt-rig` (contêiner arm64, Debian 12), app de desenvolvimento com `GT_REMOTE_RUNTIME`:
+
+| teste | resultado |
+|---|---|
+| conectar (mestre + preparação + repasse) | ~1 s; janela "Cliente Teste · bancada — Principal" com a marca remoto |
+| terminal | roda no Linux como o usuário do cliente; CPU/RAM da máquina na barra |
+| cadastrar projeto | seletor abre em `~/repos` (cai em `~` sem ela), marca pastas git; projeto `/home/gt/repos/demo` |
+| mestre derrubado (`-O exit`) | faixa "Reconectando a bancada…", volta em 0,25 s no mesmo painel, histórico intacto |
+| `docker pause` 20 s | faixa aos 11 s (ServerAlive 5×2), volta 0,3 s depois do `unpause`, mesmo painel |
+| sair e abrir o app | mestre encerrado ao sair; a conexão reabre sozinha no mesmo painel, sem duplicar |
+| fechar a última janela remota / Desconectar | mestre sai, conexão sai de `open`; o daemon segue na máquina com as sessões |
+| erro de chave | janela de conectar: "A máquina recusou sua chave SSH (usuário ninguem)." |
+| dois devs no mesmo cliente | `devs/misael` e `devs/outro` em pé, cada um com as próprias sessões e projetos |
+| hooks instalados pelos dois | `~/.claude/settings.json` do cliente: 11 eventos, uma entrada cada, `gt-hook` canônico |
+| `preparar-maquina.sh` / `novo-cliente.sh` como root | instalam e resumem; o segundo avisa quando `AllowUsers` do sshd não inclui o usuário (achado na bancada) |
+
+Máquina real (`gt-x64`): **não testada**. O disco do `web01` estava a 100% (1,3 GB livres) e o teste ocupa ~530 MB
+durante a extração; parei antes de copiar. Nada foi alterado lá (app de desktop com o mesmo pid 2145124).
+
+Não coberto de ponta a ponta: o fluxo de versão diferente (a bancada roda a mesma versão do app); está nos testes de
+unidade (`versionAction`, `openRemote`).
