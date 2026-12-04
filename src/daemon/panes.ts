@@ -86,7 +86,8 @@ export interface PaneManagerDeps {
 }
 
 // o daemon pode ter nascido dentro de uma sessão do Claude, do VS Code ou do npm: nada disso vai para os terminais
-const DROP_ENV = new Set(['AI_AGENT', 'GIT_EDITOR', 'PAGER', 'NODE_OPTIONS'])
+// (NO_COLOR: os comandos do Claude Code rodam com NO_COLOR=1 e, herdado, deixava o Claude dos painéis sem cor)
+const DROP_ENV = new Set(['AI_AGENT', 'GIT_EDITOR', 'PAGER', 'NODE_OPTIONS', 'NO_COLOR'])
 const DROP_PREFIXES = ['CLAUDE', 'GT_', 'ELECTRON_', 'VSCODE_', 'npm_']
 
 export function buildPaneEnv(base: Record<string, string | undefined>): Record<string, string> {
