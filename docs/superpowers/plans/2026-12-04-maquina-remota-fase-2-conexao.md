@@ -19,7 +19,8 @@
 - Apelido do dev: `^[a-z0-9][a-z0-9-]{0,31}$`.
 - Versão remota compatível = mesma versão do app (`package.json`) e mesmo `PROTOCOL_VERSION`. No local continua a regra do `buildId`.
 - Variável `GT_REMOTE_RUNTIME=<pasta na máquina>`: usa esse runtime em vez de baixar a release e só avisa (não bloqueia) versão diferente. Uso do mantenedor, para builds sem release.
-- O daemon de outra versão com sessões vivas nunca é reiniciado sozinho.
+- O daemon de outra versão com sessões vivas nunca é reiniciado sozinho. Regra escolhida pelo usuário (opção 2): com versão diferente, o app só **pergunta** se pode reiniciar quando nenhuma sessão daquela conexão estiver trabalhando ou pedindo algo (`busySessions` de `src/main/workspaces-model.ts` = 0); enquanto houver alguma, a faixa diz que está esperando e o app confere de novo a cada 30 s. Reiniciar = `daemon.shutdown` + preparar de novo; as sessões voltam por "Retomar".
+- Contrato estável entre versões: `hello` e `workspace.list` (`WorkspaceSummary` com `sessions` e o `status` dos painéis em `tabs`/`hidden`) não mudam de forma entre versões do protocolo, para o app novo conseguir ler o daemon antigo e decidir a hora de reiniciar.
 - O atualizador do app só mexe no daemon local. "Encerrar tudo" encerra só o daemon local; as conexões remotas apenas desconectam (as sessões lá seguem).
 - Testes com app aberto: `GT_HOME` curto (`~/.gtt`), não instalar hooks no Mac, guardar cópia de `~/.claude/settings.json` e conferir no fim, `pkill -f node_modules/electron/dist` + `pgrep` vazio. Na máquina `gt-x64` (`web01@weboption01`) há um app de desktop rodando: nunca encerre processo por nome lá, só por pid gravado; o `gt-hook` canônico de lá não pode ser regravado por versão mais nova sem a guarda da Tarefa 2.1.
 - Textos de interface e commits em português, com acentos. `feat:`/`fix:` viram notas de versão; o resto, `refactor:`/`chore:`/`test:`/`docs:`.
@@ -42,7 +43,7 @@
 2. **Várias conexões pedindo o túnel ao mesmo tempo** (serviço + janelas + flutuantes depois de uma queda): uma sequência SSH só. Teste: Tarefa 2.4, "ensure concorrente faz uma sequência só".
 3. **Identidade da máquina mudou ou chave recusada:** erro com texto, sem aceitar sozinho e sem laço de tentativas. Testes: Tarefa 2.3, `classifySshError`; Tarefa 2.4, "erro de chave não agenda nova tentativa".
 4. **Socket local velho** (app caiu, mestre morreu): o repasse não falha por arquivo existente. Teste: Tarefa 2.4, "apaga o socket local antes do repasse".
-5. **Daemon remoto de outra versão com sessões vivas:** nunca reinicia sozinho; mostra a faixa. Teste: Tarefa 2.6, `versionAction`.
+5. **Daemon remoto de outra versão com sessões vivas:** nunca reinicia sozinho; só pergunta quando nenhuma está trabalhando. Testes: Tarefa 2.6, `versionAction`; Tarefa 2.8, "versão diferente com sessão trabalhando espera e pergunta depois".
 
 ---
 
@@ -348,13 +349,14 @@ export interface MenuGroup { key: string; label: string | null; workspaces: Work
 export function badgeTotal(lists: WorkspaceSummary[][]): string
 
 // src/main/remote/version-action.ts
-export function versionAction(o: { compatible: boolean; liveSessions: number }): 'ok' | 'restart' | 'banner'
+export function versionAction(o: { compatible: boolean; liveSessions: number; workingSessions: number }): 'ok' | 'restart' | 'ask' | 'wait'
+// ok: compatível; restart: sem sessões vivas (reinicia sozinho); ask: vivas mas nenhuma trabalhando (pergunta); wait: alguma trabalhando (faixa e confere a cada 30 s)
 ```
 
 - O `index.ts` monta `contexts` com o local (mesma `home`, mesmo `socketPath`) e troca cada `manager.`/`service.` dos handlers por `contexts.ofEvent(e).manager`/`.service`; `onSummary` vira por contexto; o atualizador e o `quitAll` usam só `contexts.local` (os remotos recebem `manager.quitting = true` e `detachAll()`, sem `shutdownDaemon`).
 - Notificação (`gt:notify`) de janela remota: título `"<cliente> · <título>"`.
 
-- [ ] **Passo 1: testes que falham:** `'ofEvent acha o dono da janela e cai no local'` (dois contextos com `manager.owns` falsos); `'remove tira o contexto e o local não sai'` (`remove('local')` lança); menu: `'Arquivo tem Conectar a uma máquina remota…'`, `'Janela agrupa por conexão com o nome do cliente'` (cabeçalho desabilitado com o `label`, itens do grupo chamam `openWorkspace('abcd1234', 'principal')`, item `Desconectar` chama `disconnect('abcd1234')`), `'sem remotos o menu Janela é o de hoje'` (mesmo template que antes para um grupo local); `badgeTotal([[…], […]])` soma; `versionAction`: compatível → `ok`; incompatível sem sessões → `restart`; incompatível com 2 sessões → `banner`.
+- [ ] **Passo 1: testes que falham:** `'ofEvent acha o dono da janela e cai no local'` (dois contextos com `manager.owns` falsos); `'remove tira o contexto e o local não sai'` (`remove('local')` lança); menu: `'Arquivo tem Conectar a uma máquina remota…'`, `'Janela agrupa por conexão com o nome do cliente'` (cabeçalho desabilitado com o `label`, itens do grupo chamam `openWorkspace('abcd1234', 'principal')`, item `Desconectar` chama `disconnect('abcd1234')`), `'sem remotos o menu Janela é o de hoje'` (mesmo template que antes para um grupo local); `badgeTotal([[…], […]])` soma; `versionAction`: compatível → `ok`; incompatível sem sessões → `restart`; incompatível com 2 vivas e 0 trabalhando → `ask`; incompatível com 2 vivas e 1 trabalhando → `wait`.
 - [ ] **Passo 2: rodar e ver falhar.** `npx vitest run tests/main`. Expected: FAIL nos novos.
 - [ ] **Passo 3: implementar** `contexts.ts`, `version-action.ts`, as mudanças do `WindowManager` (inclui `owns`), do menu e do `index.ts`. Ainda sem criar contexto remoto (Tarefa 2.8).
 - [ ] **Passo 4: suíte inteira, tipos e o app local.** `npm test && npm run typecheck`; depois `npx electron-vite build` e o app de teste (`GT_HOME=~/.gtt …`): abre, cria e reabre espaço, menu Janela igual ao de hoje, flutuar e encaixar. Expected: tudo como antes. Limpeza das Global Constraints.
@@ -423,10 +425,13 @@ export interface RemoteSessionDeps {
   service: DaemonLink               // mode 'remote', connect: () => RpcClient.connect(await connection.ensure())
   listWorkspaces(): Promise<WorkspaceSummary[]>
   openWindow(wsId: string): Promise<void>
+  confirmRestart(remote: string, mine: string): Promise<boolean>
+  setTimer(fn: () => void, ms: number): () => void
 }
 export async function openRemote(d: RemoteSessionDeps): Promise<void>
-// service.start(); se o hello for incompatível: versionAction com as sessões vivas (soma de sessions) →
-// 'restart': service.shutdownDaemon(true) e start de novo; 'banner': segue (as janelas mostram a faixa);
+// service.start(); se o hello for incompatível: versionAction com a soma de sessions e busySessions(list) de workspace.list →
+// 'restart': service.shutdownDaemon(true) e start de novo; 'ask': pergunta (confirm injetado) e reinicia se sim;
+// 'wait': repete workspace.list a cada 30 s (timer injetado) até virar 'ask'; nos dois, as janelas abrem com a faixa;
 // abre os espaços com open = true, ou 'principal' se nenhum
 
 // src/renderer/src/remote-model.ts
@@ -444,12 +449,13 @@ Textos (fixos):
 - `disk`: `Pouco espaço em disco na máquina (<detalhe>).`
 - `arch`: `A máquina não é x86_64: as versões do app só existem para x86_64.`
 - `socket-timeout` e `other`: `O daemon não respondeu na máquina.` com o detalhe abaixo.
-- Faixa de versão: `Esta conexão roda a versão <X>. Reiniciar para a <Y> (as sessões fecham e voltam em Retomar)` com o botão `Reiniciar`.
+- Faixa de versão: `Esta conexão roda a versão <X>. Reiniciar para a <Y> (as sessões fecham e voltam em Retomar)` com o botão `Reiniciar`; com sessão trabalhando: `Esta conexão roda a versão <X>. Vou pedir para reiniciar quando nenhuma sessão estiver trabalhando (<N> agora).`
+- Pergunta (`ask`): `Reiniciar <cliente> na versão <Y>?` / `Nenhuma sessão está trabalhando. As sessões fecham e voltam em Retomar.` / `Reiniciar` · `Agora não`.
 - Janela de conexão: título `Conectar a uma máquina remota`; campos `Máquina`, `Cliente` (com `→ <usuário>@<máquina>`), `Você` (apelido, editável só enquanto `dev` for null); botões `+ nova`, `+ novo`, `Cancelar`, `Conectar`.
 
 - No início do app, cada id em `remotos.open` conecta em segundo plano; erro abre a janela de conexão daquela conexão com o erro. Fechar a última janela de uma conexão (sem estar saindo do app) tira o id de `open` e chama `disconnect`. `powerMonitor` `resume`: `alive()` de cada conexão; morta → o laço do `DaemonLink` refaz.
 
-- [ ] **Passo 1: testes que falham:** `remote-model`: um caso por texto acima (`remoteStateText({ s: 'error', kind: 'auth', detail: '', retryInMs: null }, { machine: 'servidor', user: 'web01', version: '0.9.0' }).title` = `'A máquina recusou sua chave SSH (usuário web01).'`, etc.), e `versionBannerText('0.8.9', '0.9.0')`. `remote-session` (dependências falsas): `'abre os espaços marcados como abertos'`; `'sem espaço aberto abre o principal'`; `'versão diferente sem sessões reinicia o daemon antes de abrir'` (`shutdownDaemon(true)` chamado, depois `openWindow`); `'versão diferente com sessões abre e não reinicia'`. `boot-model`: `bootView` ganha `remote?: ConnState | null`; `'remoto conectando mostra o passo'` (`{ kind: 'remote', state }`) e `'erro remoto ganha de carregando'`.
+- [ ] **Passo 1: testes que falham:** `remote-model`: um caso por texto acima (`remoteStateText({ s: 'error', kind: 'auth', detail: '', retryInMs: null }, { machine: 'servidor', user: 'web01', version: '0.9.0' }).title` = `'A máquina recusou sua chave SSH (usuário web01).'`, etc.), e `versionBannerText('0.8.9', '0.9.0')`. `remote-session` (dependências falsas): `'abre os espaços marcados como abertos'`; `'sem espaço aberto abre o principal'`; `'versão diferente sem sessões reinicia o daemon antes de abrir'` (`shutdownDaemon(true)` chamado, depois `openWindow`); `'versão diferente com sessões paradas pergunta e só reinicia com sim'`; `'versão diferente com sessão trabalhando espera e pergunta depois'` (primeiro `workspace.list` com um painel `status: 'working'` → nenhuma pergunta; o timer de 30 s dispara com todos `idle` → `confirmRestart` chamado); `'responder agora não mantém o daemon antigo'`. `boot-model`: `bootView` ganha `remote?: ConnState | null`; `'remoto conectando mostra o passo'` (`{ kind: 'remote', state }`) e `'erro remoto ganha de carregando'`.
 - [ ] **Passo 2: rodar e ver falhar.** `npx vitest run tests/renderer/remote-model.test.ts tests/main/remote-session.test.ts tests/renderer/boot-model.test.ts`. Expected: FAIL.
 - [ ] **Passo 3: implementar.** `index.ts` cria o contexto remoto com `RemoteConnection` (`systemSsh`, `connPaths(home, id)`, `version: app.getVersion()`, `runtime: process.env.GT_REMOTE_RUNTIME ?? null`), um `WindowManager` com `remote` e `linkFor` remoto (`mode: 'remote'`, `retryDelay: backoffMs`), e repassa `remote.state` às janelas daquele contexto. A janela de conexão é uma `BrowserWindow` 520×440 com `view=connect` (e `conn=<id>` quando abre por erro).
 - [ ] **Passo 4: suíte inteira e tipos.** Expected: tudo passa.
