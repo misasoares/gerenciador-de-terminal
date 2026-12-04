@@ -1,7 +1,8 @@
 import fs from 'node:fs'
 import net from 'node:net'
-import { encode, LineDecoder } from '../shared/framing'
+import { LineDecoder } from '../shared/framing'
 import type { ClientRequest, RequestEnvelope, ServerMessage } from '../shared/protocol'
+import { Outbox, type OutboxOptions } from './outbox'
 
 export interface Conn {
   role: 'app' | 'hook' | null
@@ -14,6 +15,8 @@ export interface Conn {
   /** janela em foco (null = ainda não informou; a conexão de serviço do app nunca informa) */
   windowFocused: boolean | null
   send(m: ServerMessage): void
+  /** a janela refez o attach deste painel: volta a receber pane.data dele (ver Outbox) */
+  unmute(paneId: string): void
   end(): void
   onClose(fn: () => void): void
 }
@@ -25,7 +28,13 @@ export interface RpcServer {
   close(): Promise<void>
 }
 
-export async function startServer(socketPath: string, handler: Handler): Promise<RpcServer> {
+export interface ServerOptions {
+  /** estado novo da conexão, mandado quando a fila baixa depois de um `state` pulado */
+  freshState?: (conn: Conn) => ServerMessage | null
+  outbox?: Pick<OutboxOptions, 'highWater' | 'stallMs' | 'checkMs'>
+}
+
+export async function startServer(socketPath: string, handler: Handler, o?: ServerOptions): Promise<RpcServer> {
   try {
     fs.unlinkSync(socketPath)
   } catch {
@@ -39,15 +48,15 @@ export async function startServer(socketPath: string, handler: Handler): Promise
     sock.setEncoding('utf8')
     const dec = new LineDecoder()
     const closers: (() => void)[] = []
+    const outbox = new Outbox(sock, { ...o?.outbox, freshState: () => o?.freshState?.(conn) ?? null })
     const conn: Conn = {
       role: null,
       workspaceId: 'principal',
       subscriptions: new Map(),
       focusedPaneId: null,
       windowFocused: null,
-      send: (m) => {
-        if (!sock.destroyed) sock.write(encode(m))
-      },
+      send: (m) => outbox.send(m),
+      unmute: (paneId) => outbox.unmute(paneId),
       end: () => sock.end(),
       onClose: (fn) => {
         closers.push(fn)
@@ -71,6 +80,7 @@ export async function startServer(socketPath: string, handler: Handler): Promise
     sock.on('close', () => {
       conns.delete(conn)
       sockets.delete(sock)
+      outbox.dispose()
       for (const fn of closers) fn()
     })
   })

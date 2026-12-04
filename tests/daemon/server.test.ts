@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { RpcClient } from '../../src/shared/rpc-client'
 import { startServer, type RpcServer } from '../../src/daemon/server'
 import { waitFor } from '../helpers/wait'
+import { connectRaw } from '../helpers/raw-client'
 
 let server: RpcServer | null = null
 const sock = () => path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gt-s-'))), 's.sock')
@@ -52,5 +53,55 @@ describe('rpc', () => {
 
   it('connect falha rápido quando não há servidor', async () => {
     await expect(RpcClient.connect(sock())).rejects.toThrow()
+  })
+})
+
+describe('fila de saída', () => {
+  const grande = 'x'.repeat(64 * 1024)
+  type M = { t: string; id?: number; paneId?: string; data?: string; result?: unknown }
+
+  it('cliente lento: o servidor pula dados do terminal e pede resync quando a fila baixa', async () => {
+    const p = sock()
+    server = await startServer(p, (req, conn) => {
+      if (req.t === 'hello') {
+        for (let i = 0; i < 400; i++) conn.send({ t: 'pane.data', paneId: 'p', data: grande, seq: 1 })
+        return 'ok'
+      }
+      return null
+    }, { outbox: { highWater: 64 * 1024 } })
+    const c = await connectRaw(p)
+    c.pause()
+    c.send({ t: 'hello', role: 'app', version: 1 }, 1)
+    await new Promise((r) => setTimeout(r, 300))
+    c.resume()
+    await c.waitLine((m) => (m as M).t === 'pane.resync' && (m as M).paneId === 'p')
+    await c.waitLine((m) => (m as M).t === 'reply' && (m as M).id === 1)
+    expect(c.bytes()).toBeLessThan(2 * 1024 * 1024)
+    c.close()
+  })
+
+  it('unmute libera o painel calado', async () => {
+    const p = sock()
+    server = await startServer(p, (req, conn) => {
+      if (req.t === 'hello') {
+        for (let i = 0; i < 400; i++) conn.send({ t: 'pane.data', paneId: 'p', data: grande, seq: 1 })
+        return 'ok'
+      }
+      if (req.t === 'pane.attach') {
+        conn.unmute('p')
+        conn.send({ t: 'pane.data', paneId: 'p', data: 'depois', seq: 2 })
+        return { snapshot: '' }
+      }
+      return null
+    }, { outbox: { highWater: 64 * 1024 } })
+    const c = await connectRaw(p)
+    c.pause()
+    c.send({ t: 'hello', role: 'app', version: 1 }, 1)
+    await new Promise((r) => setTimeout(r, 300))
+    c.resume()
+    await c.waitLine((m) => (m as M).t === 'pane.resync')
+    c.send({ t: 'pane.attach', paneId: 'p' }, 2)
+    await c.waitLine((m) => (m as M).t === 'pane.data' && (m as M).data === 'depois')
+    c.close()
   })
 })

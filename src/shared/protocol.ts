@@ -1,7 +1,7 @@
 import type { Account, AgentKind, AppState, Bounds, HookPayload, Layout, FilePaneMeta, MachineDetail, MachineView } from './types'
 import type { TerminalSettings } from './settings'
 
-export const PROTOCOL_VERSION = 2
+export const PROTOCOL_VERSION = 3
 
 export type ClientRequest =
   | { t: 'hello'; role: 'app' | 'hook'; version: number; workspaceId?: string }

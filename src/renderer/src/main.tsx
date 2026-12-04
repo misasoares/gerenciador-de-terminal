@@ -103,6 +103,9 @@ function bootWorkspace(): void {
       case 'pane.data':
         terminals.onData(e.paneId, e.data, e.seq)
         break
+      case 'pane.resync':
+        terminals.resync(e.paneId)
+        break
       case 'disconnected':
         setUi({ connected: false })
         break
@@ -168,6 +171,9 @@ function bootFloat(paneId: string): void {
       }
       case 'pane.data':
         terminals.onData(e.paneId, e.data, e.seq)
+        break
+      case 'pane.resync':
+        terminals.resync(e.paneId)
         break
       case 'disconnected':
         setUi({ connected: false })

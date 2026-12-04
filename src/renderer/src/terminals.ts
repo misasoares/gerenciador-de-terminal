@@ -117,6 +117,11 @@ class TerminalRegistry {
     for (const id of this.entries.keys()) void this.attach(id)
   }
 
+  /** o daemon pulou dados deste painel (pane.resync): refaz o attach para receber o retrato atual */
+  resync(paneId: string): void {
+    if (this.entries.has(paneId)) void this.attach(paneId)
+  }
+
   private ensure(paneId: string): Entry {
     const found = this.entries.get(paneId)
     if (found) return found

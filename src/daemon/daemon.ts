@@ -16,6 +16,7 @@ import { PaneManager, buildPaneEnv, type PaneRecord } from './panes'
 import { loadPersisted, savePersisted, type Persisted } from './persist'
 import { ProjectRegistry } from './projects'
 import { startServer, type Conn, type RpcServer } from './server'
+import type { OutboxOptions } from './outbox'
 import { checkRemove, removeWorktree } from './worktree-remove'
 import { uniqueName } from './workspaces'
 import { checkModel, checkName, hirePreamble, insertBeside, pickAccount, statusName, uniqueDash } from './hire'
@@ -47,6 +48,8 @@ const PANE_OF_PID_TTL_MS = 10_000
 
 export interface DaemonOptions {
   home: string
+  /** limites da fila de saída por conexão (só os testes mudam) */
+  outbox?: Pick<OutboxOptions, 'highWater' | 'stallMs' | 'checkMs'>
   socketPath: string
   stateFile: string
   hookScriptPath: string
@@ -332,7 +335,10 @@ export class Daemon {
     })
     this.deliveryTimer = setInterval(() => this.tickDelivery(), 1000)
     this.hookWarnings = this.checkHookTargets()
-    this.server = await startServer(this.o.socketPath, (req, conn) => this.handle(req, conn))
+    this.server = await startServer(this.o.socketPath, (req, conn) => this.handle(req, conn), {
+      outbox: this.o.outbox,
+      freshState: (c) => (c.role === 'app' ? { t: 'state', state: this.buildState(c.workspaceId) } : null),
+    })
     // sem leitor (testes que não injetam um): nunca há leitura, e o gate segue com aviso
     if (this.o.machineMem) this.machine.start()
     this.refreshLogins()
@@ -1043,11 +1049,14 @@ export class Daemon {
       }
       case 'pane.attach': {
         if (req.cols && req.rows) this.panes.resize(req.paneId, req.cols, req.rows)
+        // síncrono e nesta ordem: o retrato cobre tudo o que foi pulado enquanto o painel estava calado
+        conn.unmute(req.paneId)
         const snapshot = this.panes.host.serialize(req.paneId)
         conn.subscriptions.set(req.paneId, req.seq ?? 0)
         return { snapshot }
       }
       case 'pane.detach':
+        conn.unmute(req.paneId)
         conn.subscriptions.delete(req.paneId)
         return null
       case 'pane.input':
