@@ -223,3 +223,20 @@ describe('conexão remota', () => {
     }
   })
 })
+
+describe('ganchos da conexão remota', () => {
+  it('onAttemptFailed a cada tentativa que falha e versionOk segue o hello', async () => {
+    const { DaemonLink } = await import('../../src/main/daemon-link')
+    const p = sock()
+    let fails = 0
+    const link = new DaemonLink({ socketPath: p, daemonScript: '/nao', onEvent: () => {}, connect: () => RpcClient.connect(p), mode: 'remote', onAttemptFailed: () => fails++ })
+    await expect(link.start()).rejects.toThrow()
+    expect(fails).toBe(1)
+    expect(link.versionOk).toBeNull()
+    server = await startServer(p, () => ({ protocolVersion: PROTOCOL_VERSION, buildId: 'linux', appVersion: '0.8.2' }))
+    await link.start()
+    expect(link.versionOk).toBe(false)
+    expect(link.connected).toBe(true)
+    link.close()
+  })
+})

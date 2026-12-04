@@ -42,6 +42,15 @@ export interface WindowManagerOptions {
   quitOnLastClose: boolean
   quit(): void
   notifications: NotifyKeeper
+  /** a última janela de espaço fechou (fora da saída do app): a conexão remota se desfaz */
+  onEmpty?: () => void
+}
+
+/** carrega a interface numa janela (servidor do vite no dev, arquivo no app empacotado) */
+export function loadRenderer(win: BrowserWindow, query: Record<string, string>): void {
+  const qs = new URLSearchParams(query).toString()
+  if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(`${process.env.ELECTRON_RENDERER_URL}?${qs}`)
+  else void win.loadFile(path.join(__dirname, '../renderer/index.html'), { query })
 }
 
 const TITLE = 'Gerenciador de Terminal'
@@ -120,9 +129,7 @@ export class WindowManager {
   private load(win: BrowserWindow, query: Record<string, string>): void {
     // sem composição por GPU (Linux sem aceleração), o renderer não anima desfoque
     query = { ...query, gpu: String(app.getGPUFeatureStatus().gpu_compositing).startsWith('enabled') ? '1' : '0', ...(this.o.remote ? { remote: this.o.remote.key, rlabel: this.o.remote.label } : {}) }
-    const qs = new URLSearchParams(query).toString()
-    if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(`${process.env.ELECTRON_RENDERER_URL}?${qs}`)
-    else void win.loadFile(path.join(__dirname, '../renderer/index.html'), { query })
+    loadRenderer(win, query)
   }
 
   /** abre a janela do espaço; se já estiver aberta, só a traz para a frente (nunca duas do mesmo espaço) */
@@ -176,6 +183,7 @@ export class WindowManager {
     win.on('closed', () => {
       link.close()
       if (this.entries.get(id) === entry) this.entries.delete(id)
+      if (!this.quitting && this.entries.size === 0) this.o.onEmpty?.()
     })
     this.load(win, { ws: id, desktop: transparent ? '1' : '0', ...(this.afterUpdate ? { updated: this.afterUpdate } : {}) })
     try {
@@ -402,6 +410,16 @@ export class WindowManager {
   /** webContents das janelas de espaço abertas (não flutuantes nem a tela de reabrir) */
   workspaceContentIds(): number[] {
     return [...this.entries.values()].filter((e) => !e.win.isDestroyed()).map((e) => e.win.webContents.id)
+  }
+
+  /** manda para as janelas de espaço e as flutuantes */
+  broadcastAll(channel: string, payload: unknown): void {
+    for (const w of [...this.entries.values(), ...this.floats.values()]) if (!w.win.isDestroyed()) w.win.webContents.send(channel, payload)
+  }
+
+  /** volta do repouso: cada janela tenta de novo já, sem esperar a vez no laço de reconexão */
+  reconnectAll(): void {
+    for (const w of [...this.entries.values(), ...this.floats.values()]) void w.link.reconnect().catch(() => {})
   }
 
   /** manda para todas as janelas de espaço (não para as flutuantes) */

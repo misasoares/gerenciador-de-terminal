@@ -1,18 +1,11 @@
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import { sshDest, type Conn } from './config'
-import { parsePrepareReply, PREPARE_SCRIPT, prepareCommand, type PrepareFailure } from './prepare'
-import { classifySshError, controlArgs, forwardArgs, masterArgs, runArgs, type SshErrorKind, type SshRunner } from './ssh'
+import { parsePrepareReply, PREPARE_SCRIPT, prepareCommand } from './prepare'
+import { classifySshError, controlArgs, forwardArgs, masterArgs, runArgs, type SshRunner } from './ssh'
+import type { ConnErrorKind, ConnState } from '../../shared/remote'
 
-export type ConnErrorKind = SshErrorKind | PrepareFailure
-
-export type ConnState =
-  | { s: 'idle' }
-  | { s: 'connecting' }
-  | { s: 'preparing' }
-  | { s: 'forwarding' }
-  | { s: 'connected'; socket: string }
-  /** retryInMs null: não adianta tentar sozinho (chave, identidade, máquina sem requisitos); só no "Tentar de novo" */
-  | { s: 'error'; kind: ConnErrorKind; detail: string; retryInMs: number | null }
+export type { ConnErrorKind, ConnState }
 
 /** espera antes da tentativa n (0 = a primeira depois da falha): 1 s, 2 s, 4 s, 8 s e depois 15 s */
 export function backoffMs(attempt: number): number {
@@ -49,6 +42,8 @@ export class RemoteConnection {
   private listeners = new Set<(s: ConnState) => void>()
   private inflight: Promise<string> | null = null
   private attempt = 0
+  /** a última tentativa de falar com o daemon falhou: a próxima roda a preparação mesmo com o mestre vivo */
+  private stale = false
 
   constructor(private o: RemoteConnectionOptions) {
     this.id = o.conn.id
@@ -65,6 +60,11 @@ export class RemoteConnection {
     return this.inflight
   }
 
+  /** o daemon não respondeu pelo socket repassado (morreu ou reiniciou): refaz a preparação na próxima vez */
+  invalidate(): void {
+    this.stale = true
+  }
+
   /** o mestre responde? */
   async alive(): Promise<boolean> {
     const r = await this.o.ssh.exec(controlArgs(this.target, this.o.paths.ctl, 'check'), { timeoutMs: 5000 })
@@ -76,6 +76,16 @@ export class RemoteConnection {
     fs.rmSync(this.o.paths.sock, { force: true })
     this.attempt = 0
     this.set({ s: 'idle' })
+  }
+
+  /** saída do app: encerra o mestre sem esperar o laço de eventos (as sessões seguem no daemon de lá) */
+  closeMasterSync(): void {
+    try {
+      execFileSync('ssh', controlArgs(this.target, this.o.paths.ctl, 'exit'), { timeout: 3000, stdio: 'ignore' })
+    } catch {
+      // já tinha caído
+    }
+    fs.rmSync(this.o.paths.sock, { force: true })
   }
 
   private get target() {
@@ -96,19 +106,23 @@ export class RemoteConnection {
   private async run(): Promise<string> {
     const { paths, ssh } = this.o
     const t = this.target
-    if ((await this.alive()) && fs.existsSync(paths.sock)) {
+    const masterAlive = await this.alive()
+    const forwarded = masterAlive && fs.existsSync(paths.sock)
+    if (forwarded && !this.stale) {
       if (this.state.s !== 'connected') this.set({ s: 'connected', socket: paths.sock })
       return paths.sock
     }
 
-    this.set({ s: 'connecting' })
-    // mestre morto: o socket de controle velho impediria o novo
-    fs.rmSync(paths.ctl, { force: true })
-    fs.rmSync(paths.log, { force: true })
-    const m = await ssh.exec(masterArgs(t, paths.ctl, paths.log), { timeoutMs: 30_000 })
-    if (m.code !== 0) {
-      const err = `${readOr(paths.log)}\n${m.stderr}`.trim()
-      this.fail(classifySshError(err), lastLine(err))
+    if (!masterAlive) {
+      this.set({ s: 'connecting' })
+      // mestre morto: o socket de controle velho impediria o novo
+      fs.rmSync(paths.ctl, { force: true })
+      fs.rmSync(paths.log, { force: true })
+      const m = await ssh.exec(masterArgs(t, paths.ctl, paths.log), { timeoutMs: 30_000 })
+      if (m.code !== 0) {
+        const err = `${readOr(paths.log)}\n${m.stderr}`.trim()
+        this.fail(classifySshError(err), lastLine(err))
+      }
     }
 
     this.set({ s: 'preparing' })
@@ -124,11 +138,15 @@ export class RemoteConnection {
       this.fail(reply.reason, reply.detail || lastLine(p.stderr))
     }
 
-    this.set({ s: 'forwarding' })
-    fs.rmSync(paths.sock, { force: true })
-    const f = await ssh.exec(forwardArgs(t, paths.ctl, paths.sock, reply.socket, 'forward'), { timeoutMs: 10_000 })
-    if (f.code !== 0) this.fail(classifySshError(f.stderr), lastLine(f.stderr))
+    // repasse vivo (só o daemon tinha caído): o socket local segue valendo, o daemon novo usa o mesmo caminho
+    if (!forwarded) {
+      this.set({ s: 'forwarding' })
+      fs.rmSync(paths.sock, { force: true })
+      const f = await ssh.exec(forwardArgs(t, paths.ctl, paths.sock, reply.socket, 'forward'), { timeoutMs: 10_000 })
+      if (f.code !== 0) this.fail(classifySshError(f.stderr), lastLine(f.stderr))
+    }
 
+    this.stale = false
     this.attempt = 0
     this.set({ s: 'connected', socket: paths.sock })
     return paths.sock

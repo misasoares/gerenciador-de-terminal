@@ -130,4 +130,18 @@ describe('RemoteConnection', () => {
   })
 
   it('backoffMs', () => expect([0, 1, 2, 3, 4, 9].map(backoffMs)).toEqual([1000, 2000, 4000, 8000, 15000, 15000]))
+
+  it('depois de invalidate, com o mestre vivo, só roda a preparação de novo', async () => {
+    const f = fake()
+    const { c, paths } = make(f.ssh)
+    await c.ensure()
+    fs.writeFileSync(paths.sock, '')
+    f.calls.length = 0
+    c.invalidate()
+    await expect(c.ensure()).resolves.toBe(paths.sock)
+    expect(f.calls.map((x) => x.kind)).toEqual(['check', 'run'])
+    f.calls.length = 0
+    await c.ensure()
+    expect(f.calls.map((x) => x.kind)).toEqual(['check'])
+  })
 })

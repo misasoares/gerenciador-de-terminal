@@ -20,6 +20,7 @@ import { FLOAT_PANE, UPDATED_TO } from './view'
 import { resumeAll } from './flows'
 import { updatedNotice } from './update-model'
 import { applyAppearance, initAppearance } from './appearance'
+import { ConnectWindow } from './components/ConnectWindow'
 import { trackPointer } from './pointer'
 import { showIsland } from './island-queue'
 import './styles.css'
@@ -111,11 +112,15 @@ function bootWorkspace(): void {
         setUi({ connected: false })
         break
       case 'reconnected':
-        setUi({ connected: true })
+        // daemon reiniciado (versão nova): o aviso antigo sai; se ainda valer, o hello manda de novo em seguida
+        setUi({ connected: true, versionMismatch: null })
         terminals.reattachAll()
         break
       case 'version-mismatch':
         setUi({ versionMismatch: { daemon: e.daemon, app: e.app } })
+        break
+      case 'remote.state':
+        setUi({ remoteState: { state: e.state, info: e.info } })
         break
       case 'file.changed':
         emitFileChanged(e.path, e.mtimeMs)
@@ -184,6 +189,9 @@ function bootFloat(paneId: string): void {
         setUi({ connected: true })
         terminals.reattachAll()
         break
+      case 'remote.state':
+        setUi({ remoteState: { state: e.state, info: e.info } })
+        break
       case 'file.changed':
         emitFileChanged(e.path, e.mtimeMs)
         break
@@ -206,6 +214,8 @@ function bootFloat(paneId: string): void {
 
 if (view === 'reopen') {
   createRoot(document.getElementById('root')!).render(<ReopenWorkspaces />)
+} else if (view === 'connect') {
+  createRoot(document.getElementById('root')!).render(<ConnectWindow />)
 } else if (FLOAT_PANE) {
   bootFloat(FLOAT_PANE)
   createRoot(document.getElementById('root')!).render(<FloatView paneId={FLOAT_PANE} />)

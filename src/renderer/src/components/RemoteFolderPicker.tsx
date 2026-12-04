@@ -20,6 +20,13 @@ export function RemoteFolderPicker() {
       .catch((e) => (fallback ? go(fallback) : setError(errorMessage(e))))
   }
   useEffect(() => go('~/repos', '~'), [])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setUi({ modal: null })
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   const close = () => setUi({ modal: null })
   const use = () => {

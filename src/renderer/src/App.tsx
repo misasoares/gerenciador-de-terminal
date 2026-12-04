@@ -1,6 +1,7 @@
 import { AnimatePresence } from 'motion/react'
 import { AttentionIsland } from './components/AttentionIsland'
 import { ConnectScreen } from './components/ConnectScreen'
+import { RemoteBanner } from './components/RemoteBanner'
 import { EmptyState } from './components/EmptyState'
 import { HooksBanner } from './components/HooksBanner'
 import { Modals } from './components/Modals'
@@ -33,6 +34,7 @@ export function App() {
     >
       <Sidebar />
       <main className="main">
+        <RemoteBanner />
         <HooksBanner />
         <Workspace empty={<EmptyState hasProjects={hasProjects} />} onAddProject={(dir) => void addProjectFlow(dir)} />
         <StatusBar />

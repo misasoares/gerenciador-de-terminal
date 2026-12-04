@@ -1,3 +1,4 @@
+import type { ConnState, RemoteInfo } from './remote'
 import type { Account, AgentKind, AppState, Bounds, HookPayload, Layout, FilePaneMeta, MachineDetail, MachineView } from './types'
 import type { TerminalSettings } from './settings'
 
@@ -84,3 +85,5 @@ export type BridgeEvent =
   | { t: 'disconnected' }
   | { t: 'reconnected' }
   | { t: 'version-mismatch'; daemon: string; app: string }
+  /** janela de uma conexão remota (ou a janela de conectar): passo ou erro da conexão */
+  | { t: 'remote.state'; state: ConnState; info: RemoteInfo }

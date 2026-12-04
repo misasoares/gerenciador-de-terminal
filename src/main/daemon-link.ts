@@ -42,6 +42,10 @@ export class DaemonLink {
   private reconnecting = false
   /** quem chamou reconnect() espera o resultado da próxima tentativa de conexão */
   private attemptWaiters: { resolve: () => void; reject: (e: Error) => void }[] = []
+  /** o hello mais recente bateu com a regra de versão? null antes do primeiro */
+  versionOk: boolean | null = null
+  /** o hello mais recente (versão do daemon) */
+  hello: HelloInfo | null = null
 
   /** workspaceId: espaço da janela dona desta conexão (ausente = conexão de serviço / 'principal') */
   constructor(
@@ -59,11 +63,17 @@ export class DaemonLink {
       mode?: LinkMode
       /** espera antes da tentativa n do laço de reconexão; padrão 1 s fixo (local) */
       retryDelay?: (attempt: number) => number
+      /** cada tentativa de conexão que falha (a remota refaz a preparação na próxima) */
+      onAttemptFailed?: () => void
     },
   ) {}
 
   async start(): Promise<void> {
     await this.connectOnce(false)
+  }
+
+  get connected(): boolean {
+    return this.client !== null
   }
 
   /** timeoutMs: padrão pelo tipo do pedido (timeoutFor); 0 = sem limite */
@@ -104,6 +114,15 @@ export class DaemonLink {
   }
 
   private async connectOnce(isReconnect: boolean): Promise<void> {
+    try {
+      await this.tryConnect(isReconnect)
+    } catch (e) {
+      this.o.onAttemptFailed?.()
+      throw e
+    }
+  }
+
+  private async tryConnect(isReconnect: boolean): Promise<void> {
     const client = this.o.connect
       ? await this.o.connect()
       : await ensureDaemon(this.o.socketPath, this.o.spawnDaemon ?? (() => spawnDetached(this.o.daemonScript, process.env)))
@@ -130,10 +149,13 @@ export class DaemonLink {
       void this.reconnectLoop()
     })
     const mine = { protocolVersion: PROTOCOL_VERSION, buildId: BUILD_ID, appVersion: APP_VERSION }
-    if (!compatible(hello, mine, this.o.mode ?? 'local')) {
+    this.hello = hello
+    this.versionOk = compatible(hello, mine, this.o.mode ?? 'local')
+    // reconnected primeiro: a janela limpa o aviso de versão antigo e recebe o novo, se ainda valer
+    if (isReconnect) this.o.onEvent({ t: 'reconnected' })
+    if (!this.versionOk) {
       this.o.onEvent({ t: 'version-mismatch', daemon: describeVersion(hello), app: describeVersion(mine) })
     }
-    if (isReconnect) this.o.onEvent({ t: 'reconnected' })
   }
 
   private settleAttempt(err: Error | null): void {

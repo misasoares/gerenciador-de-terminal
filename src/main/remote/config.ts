@@ -1,37 +1,9 @@
-import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { connId, DEV_NAME_RE, type RemoteClient, type RemoteMachine, type RemotesFile } from '../../shared/remote'
 
-/** cliente = um usuário Linux na máquina (o "perfil" do desenho) */
-export interface RemoteClient {
-  id: string
-  /** nome de exibição ("Cliente A") */
-  name: string
-  /** usuário Linux */
-  user: string
-}
-
-export interface RemoteMachine {
-  id: string
-  name: string
-  /** o que o ssh aceita: IP, domínio ou um Host do ~/.ssh/config */
-  address: string
-  port?: number
-  clients: RemoteClient[]
-}
-
-/** ~/.gerenciador-terminal/remotos.json */
-export interface RemotesFile {
-  version: 1
-  /** apelido do dev (vira pasta e prefixo de branch na máquina) */
-  dev: string | null
-  machines: RemoteMachine[]
-  /** conexões abertas quando o app fechou: reabrem na próxima vez */
-  open: string[]
-}
-
-/** só minúsculas, números e hífen; começa com letra ou número; até 32 */
-export const DEV_NAME_RE = /^[a-z0-9][a-z0-9-]{0,31}$/
+export type { RemoteClient, RemoteMachine, RemotesFile }
+export { connId, DEV_NAME_RE }
 
 export function emptyRemotes(): RemotesFile {
   return { version: 1, dev: null, machines: [], open: [] }
@@ -66,11 +38,6 @@ export function saveRemotes(file: string, r: RemotesFile): void {
   fs.writeFileSync(tmp, JSON.stringify(r, null, 2) + '\n', { mode: 0o600 })
   fs.renameSync(tmp, file)
   fs.chmodSync(file, 0o600)
-}
-
-/** id curto e estável de máquina + cliente: nome dos arquivos locais (o socket tem limite de ~104 caracteres) */
-export function connId(machineId: string, clientId: string): string {
-  return createHash('sha1').update(`${machineId}/${clientId}`).digest('hex').slice(0, 8)
 }
 
 /** arquivos locais da conexão: <home>/r/<id>.sock|.ctl|.log, numa pasta só do usuário */

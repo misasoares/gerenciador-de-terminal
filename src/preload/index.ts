@@ -23,6 +23,13 @@ const api: GtApi = {
   openExternal: (url: string) => ipcRenderer.invoke('gt:openExternal', url),
   restartDaemon: () => ipcRenderer.invoke('gt:restartDaemon'),
   reconnect: () => ipcRenderer.invoke('gt:reconnect'),
+  remotes: {
+    get: () => ipcRenderer.invoke('gt:remotes:get'),
+    save: (r) => ipcRenderer.invoke('gt:remotes:save', r),
+    connect: (id) => ipcRenderer.invoke('gt:remotes:connect', id),
+    disconnect: (id) => ipcRenderer.invoke('gt:remotes:disconnect', id),
+    restartDaemon: () => ipcRenderer.invoke('gt:remotes:restartDaemon'),
+  },
   notify: (o) => ipcRenderer.send('gt:notify', o),
   setBadge: (text: string) => ipcRenderer.send('gt:setBadge', text),
   onReveal: (cb) => {
