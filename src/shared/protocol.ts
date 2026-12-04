@@ -73,6 +73,8 @@ export type ServerMessage =
   | { t: 'file.changed'; path: string; mtimeMs: number | null }
   /** mensagens, eventos ou membros de alguma equipe mudaram: os grupos abertos recarregam */
   | { t: 'team.changed' }
+  /** o daemon pulou dados deste painel (a janela não acompanhava): a janela deve refazer o pane.attach */
+  | { t: 'pane.resync'; paneId: string }
 
 /** eventos que o processo principal do Electron entrega ao renderer */
 export type BridgeEvent =
