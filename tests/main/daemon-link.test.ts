@@ -73,6 +73,20 @@ describe('I5: DaemonLink reconecta com um cliente só', () => {
   })
 })
 
+describe('tempo limite', () => {
+  it('request repassa o tempo limite para o cliente', async () => {
+    const { DaemonLink } = await import('../../src/main/daemon-link')
+    const p = sock()
+    server = await startServer(p, (req) => (req.t === 'workspace.list' ? new Promise(() => {}) : { protocolVersion: PROTOCOL_VERSION, buildId: 'test' }))
+    const link = new DaemonLink({ socketPath: p, daemonScript: '/nao/usado', onEvent: () => {}, spawnDaemon: () => {} })
+    await link.start()
+    const t0 = Date.now()
+    await expect(link.request({ t: 'workspace.list' }, 100)).rejects.toThrow('tempo esgotado esperando o daemon')
+    expect(Date.now() - t0).toBeLessThan(1000)
+    link.close()
+  })
+})
+
 describe('aviso de versão', () => {
   it('buildId diferente dispara version-mismatch', async () => {
     const { DaemonLink } = await import('../../src/main/daemon-link')

@@ -51,6 +51,33 @@ describe('rpc', () => {
     await expect(pending).rejects.toThrow('conexão com o daemon encerrada')
   })
 
+  it('pedido sem resposta falha por tempo limite e a resposta atrasada é ignorada', async () => {
+    const p = sock()
+    server = await startServer(p, async (req) => {
+      if (req.t === 'state.get') {
+        await new Promise((r) => setTimeout(r, 300))
+        return 'tarde'
+      }
+      return 'na hora'
+    })
+    const c = await RpcClient.connect(p)
+    await expect(c.request({ t: 'state.get' }, 100)).rejects.toThrow('tempo esgotado esperando o daemon')
+    await new Promise((r) => setTimeout(r, 400))
+    await expect(c.request({ t: 'workspace.list' })).resolves.toBe('na hora')
+    c.close()
+  })
+
+  it('tempo limite 0 espera sem prazo', async () => {
+    const p = sock()
+    server = await startServer(p, async () => {
+      await new Promise((r) => setTimeout(r, 300))
+      return 'ok'
+    })
+    const c = await RpcClient.connect(p)
+    await expect(c.request({ t: 'state.get' }, 0)).resolves.toBe('ok')
+    c.close()
+  })
+
   it('connect falha rápido quando não há servidor', async () => {
     await expect(RpcClient.connect(sock())).rejects.toThrow()
   })

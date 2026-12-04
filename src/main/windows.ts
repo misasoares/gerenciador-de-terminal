@@ -8,6 +8,9 @@ import { DaemonLink } from './daemon-link'
 import { NotifyKeeper } from './notify-keeper'
 import { closeDialogText, closedNoticeText } from './workspaces-model'
 
+/** tempo limite dos pedidos ao daemon no caminho de fechar a janela */
+const CLOSE_REQUEST_MS = 2000
+
 interface FloatEntry {
   win: BrowserWindow
   link: DaemonLink
@@ -224,7 +227,8 @@ export class WindowManager {
     c?.close()
   }
 
-  /** fechar a janela: as sessões seguem no daemon; pergunta na primeira vez e avisa por notificação */
+  /** fechar a janela: as sessões seguem no daemon; pergunta na primeira vez e avisa por notificação.
+   *  Os pedidos daqui têm tempo limite curto: com o daemon travado a janela fecha mesmo assim. */
   private async requestClose(entry: Entry): Promise<void> {
     const { id, win, link } = entry
     // Linux, última janela: encerra a interface como antes (o espaço continua "aberto" para a próxima vez)
@@ -233,7 +237,7 @@ export class WindowManager {
       this.o.quit()
       return
     }
-    const list = await link.request<WorkspaceSummary[]>({ t: 'workspace.list' }).catch(() => this.summary)
+    const list = await link.request<WorkspaceSummary[]>({ t: 'workspace.list' }, CLOSE_REQUEST_MS).catch(() => this.summary)
     const sum = list.find((w) => w.id === id)
     const name = sum?.name ?? id
     // "Encerrar espaço" já marcou fechado (as sessões ainda podem estar morrendo): fecha sem perguntar
@@ -254,14 +258,14 @@ export class WindowManager {
         checkboxLabel: 'não perguntar de novo',
       })
       if (r.response === 2) return
-      if (r.checkboxChecked) await link.request({ t: 'workspace.setAskOnClose', ask: false }).catch(() => {})
+      if (r.checkboxChecked) await link.request({ t: 'workspace.setAskOnClose', ask: false }, CLOSE_REQUEST_MS).catch(() => {})
       end = r.response === 1
     }
     try {
-      if (end) await link.request({ t: 'workspace.end', id })
-      else await link.request({ t: 'workspace.setOpen', id, open: false })
+      if (end) await link.request({ t: 'workspace.end', id }, CLOSE_REQUEST_MS)
+      else await link.request({ t: 'workspace.setOpen', id, open: false }, CLOSE_REQUEST_MS)
     } catch {
-      // sem daemon: fecha mesmo assim
+      // sem daemon ou daemon travado: fecha mesmo assim (o espaço fica marcado aberto, o estado seguro)
     }
     if (!end && sessions > 0) this.notify(name, closedNoticeText(name, sessions), id)
     entry.closing = true

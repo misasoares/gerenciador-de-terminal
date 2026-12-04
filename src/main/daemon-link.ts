@@ -47,9 +47,10 @@ export class DaemonLink {
     await this.connectOnce(false)
   }
 
-  request<T = unknown>(req: ClientRequest): Promise<T> {
+  /** timeoutMs: padrão pelo tipo do pedido (timeoutFor); 0 = sem limite */
+  request<T = unknown>(req: ClientRequest, timeoutMs?: number): Promise<T> {
     if (!this.client) return Promise.reject(new Error('sem conexão com o daemon'))
-    return this.client.request<T>(req)
+    return this.client.request<T>(req, timeoutMs)
   }
 
   send(req: ClientRequest): void {
@@ -66,7 +67,7 @@ export class DaemonLink {
   /** restart=false: o app vai sair e não deve reconectar */
   async shutdownDaemon(restart: boolean): Promise<void> {
     if (!restart) this.quitting = true
-    await this.request({ t: 'daemon.shutdown' }).catch(() => {})
+    await this.request({ t: 'daemon.shutdown' }, 5000).catch(() => {})
   }
 
   private async connectOnce(isReconnect: boolean): Promise<void> {
