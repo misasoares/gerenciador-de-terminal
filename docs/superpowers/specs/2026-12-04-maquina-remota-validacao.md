@@ -88,6 +88,13 @@ repassado, e a janela passa a mostrar o estado vazio desse daemon novo ("termina
 - O `web01` já roda o app de desktop instalado (`~/.local/share/gerenciador-de-terminal.app`), com o próprio
   daemon e hooks. Um daemon remoto com outro `GT_HOME` convive com ele (o teste rodou ao lado sem conflito),
   mas os hooks do `~/.claude/settings.json` são disputados: é o caso que o "hook único" da fase 3 resolve.
+- **O daemon de teste regravou o `gt-hook` do app de lá.** Todo daemon, ao subir, escreve o script no caminho
+  fixo `~/.gerenciador-terminal/bin/gt-hook` (`canonicalHookScript` em `src/daemon/daemon.ts`), seja qual for
+  o `GT_HOME`, e é esse caminho que vai no comando dos hooks. O app de lá é de 14/10 (build `e2bca47`) e o
+  script da 0.8.2 só acrescenta o campo `pid`, que o daemon antigo ignora: nada quebrou. O script original foi
+  restaurado (gerado do git em `e2bca47`). Consequência para a fase 2: o "hook único" já existe na prática,
+  mas daemons de versões diferentes no mesmo usuário regravam o script um do outro; o script precisa ser
+  compatível entre versões, ou o daemon remoto não pode regravá-lo quando ele já existe e é mais novo.
 - O usuário tem sessão gráfica permanente: lá o `linger` não é o que segura o daemon, mas numa máquina só de
   servidor é.
 
