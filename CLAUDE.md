@@ -15,7 +15,13 @@ Tudo de anúncio em vídeo mora em `promo-videos/`. Para criar ou mexer em víde
 
 ## Lançar uma atualização (release)
 
-Quando o usuário pedir para "lançar/publicar uma atualização" ou "soltar a versão X", o comando é `npm run release -- <versão>` (`scripts/release.sh`). Os apps instalados (Mac e AppImage) descobrem a release no GitHub ao abrir e a cada 6 h, baixam sozinhos, conferem o SHA-256 e mostram "Versão X pronta · Atualizar". `.deb`/`.rpm` só avisam e abrem a página da release.
+Quando o usuário pedir para "lançar/publicar uma atualização" ou "soltar a versão X", o comando é `npm run release -- <versão>` (`scripts/release.sh`). Os apps instalados (Mac, AppImage e Windows) descobrem a release no GitHub ao abrir e a cada 6 h, baixam sozinhos, conferem o SHA-256 e mostram "Versão X pronta · Atualizar". `.deb`/`.rpm` só avisam e abrem a página da release.
+
+A release tem duas etapas, em duas máquinas:
+1. **No Mac:** `npm run release -- <v>` publica Mac + Linux (o build do Mac só sai num Mac).
+2. **No Windows, logo depois:** `git pull && git checkout v<v>` e `npm run release:win -- <v>` (`scripts/release-win.ps1`). Gera o instalador NSIS na mesma tag, sobe `gerenciador-de-terminal-<v>-win-x64-setup.exe` e regrava o `SHA256SUMS` com a linha dele. Precisa do `gh` com login (`winget install GitHub.cli`). Enquanto essa etapa não roda, os apps do Windows não veem nada (a release ainda não tem o arquivo deles).
+- No Windows, o app instalado espera fechar (app + daemon), roda o setup com `--updated /S /D=<pasta>` e reabre (`resources/update-helper.ps1`). Não há volta para a versão anterior: se o instalador falhar, a versão antiga continua e reabre.
+- Instalações do Windows anteriores à 0.8.3 não têm o atualizador: o usuário instala a 0.8.3 à mão uma vez.
 
 Antes de rodar, confira (o script também barra os 4 primeiros):
 1. Branch `main`, árvore limpa — arquivos não rastreados também contam (`promo-videos/`, `CLAUDE.md`): commit ou `.gitignore` antes.
@@ -32,7 +38,7 @@ O que o script faz: `npm test` → muda a versão no `package.json` → `npm run
 - Falha antes do commit: `package.json` volta sozinho. Falha depois do commit (push ou `gh release`): não há retomada automática; termine à mão (`git push origin main v<v>` e `gh release create v<v> dist/release-<v>/* --title <v> --notes ...`).
 
 Depois de publicar:
-- Confira `gh release view v<v>`: os 4 arquivos + `SHA256SUMS`, nomes exatamente como acima (o app procura por esses nomes).
+- Confira `gh release view v<v>`: os 4 arquivos + o setup do Windows + `SHA256SUMS`, nomes exatamente como acima (o app procura por esses nomes).
 - Release com defeito: não apague a release (quem já atualizou fica sem caminho); publique uma correção com versão maior. Rascunhos e pre-releases são ignorados pelo app.
 - O app do próprio usuário se atualiza pelo botão. Não troque o bundle em `/Applications` à mão com o app aberto.
 

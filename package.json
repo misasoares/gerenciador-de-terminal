@@ -14,6 +14,8 @@
     "postinstall": "chmod +x node_modules/node-pty/prebuilds/darwin-*/spawn-helper 2>/dev/null || true",
     "pack": "electron-vite build && electron-builder --mac --dir && sh scripts/mac-sign.sh",
     "pack:linux": "sh scripts/build-linux.sh",
+    "pack:win": "electron-vite build && electron-builder --win",
+    "release:win": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release-win.ps1",
     "release": "sh scripts/release.sh"
   },
   "dependencies": {
@@ -64,6 +66,10 @@
       {
         "from": "resources/update-helper.sh",
         "to": "update-helper.sh"
+      },
+      {
+        "from": "resources/update-helper.ps1",
+        "to": "update-helper.ps1"
       }
     ],
     "mac": {
@@ -73,6 +79,28 @@
       "extendInfo": {
         "NSMicrophoneUsageDescription": "O Claude Code usa o microfone para o ditado por voz (/voice) nas sessões abertas nos terminais."
       }
+    },
+    "npmRebuild": false,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "artifactName": "gerenciador-de-terminal-${version}-win-${arch}-setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Gerenciador de Terminal",
+      "runAfterFinish": true
     },
     "linux": {
       "target": [

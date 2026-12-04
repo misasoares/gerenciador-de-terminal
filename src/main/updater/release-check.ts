@@ -13,7 +13,7 @@ export interface Release {
   assets: ReleaseAsset[]
 }
 
-export type ArtifactKind = 'mac-zip' | 'appimage'
+export type ArtifactKind = 'mac-zip' | 'appimage' | 'win-setup'
 
 const parts = (v: string): number[] | null => {
   const m = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(v.trim())
@@ -52,11 +52,11 @@ export function parseRelease(json: unknown): Release | null {
   return { version, notes: typeof j.body === 'string' ? j.body : '', htmlUrl: typeof j.html_url === 'string' ? j.html_url : '', assets }
 }
 
-/** nomes publicados pelo scripts/release.sh (AppImage com o nome que o electron-builder gera) */
+/** nomes publicados pelo scripts/release.sh e scripts/release-win.ps1 (AppImage e setup com o nome que o electron-builder gera) */
 export function assetName(kind: ArtifactKind, version: string, arch: string): string {
-  return kind === 'mac-zip'
-    ? `gerenciador-de-terminal-${version}-mac-${arch}.zip`
-    : `gerenciador-de-terminal-${version}-${arch === 'x64' ? 'x86_64' : arch}.AppImage`
+  if (kind === 'mac-zip') return `gerenciador-de-terminal-${version}-mac-${arch}.zip`
+  if (kind === 'win-setup') return `gerenciador-de-terminal-${version}-win-${arch}-setup.exe`
+  return `gerenciador-de-terminal-${version}-${arch === 'x64' ? 'x86_64' : arch}.AppImage`
 }
 
 export function pickAsset(
@@ -64,7 +64,7 @@ export function pickAsset(
   o: { platform: string; arch: string; appImage: boolean },
 ): { kind: ArtifactKind; asset: ReleaseAsset } | { kind: 'notify-only' } | null {
   if (o.platform === 'linux' && !o.appImage) return { kind: 'notify-only' }
-  const kind: ArtifactKind | null = o.platform === 'darwin' ? 'mac-zip' : o.platform === 'linux' ? 'appimage' : null
+  const kind: ArtifactKind | null = o.platform === 'darwin' ? 'mac-zip' : o.platform === 'linux' ? 'appimage' : o.platform === 'win32' ? 'win-setup' : null
   if (!kind) return null
   const asset = r.assets.find((a) => a.name === assetName(kind, r.version, o.arch))
   return asset ? { kind, asset } : null
