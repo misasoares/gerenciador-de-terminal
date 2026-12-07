@@ -86,7 +86,8 @@ export interface PaneManagerDeps {
 }
 
 // o daemon pode ter nascido dentro de uma sessão do Claude, do VS Code ou do npm: nada disso vai para os terminais
-const DROP_ENV = new Set(['AI_AGENT', 'GIT_EDITOR', 'PAGER', 'NODE_OPTIONS'])
+// (NO_COLOR: os comandos do Claude Code rodam com NO_COLOR=1 e, herdado, deixava o Claude dos painéis sem cor)
+const DROP_ENV = new Set(['AI_AGENT', 'GIT_EDITOR', 'PAGER', 'NODE_OPTIONS', 'NO_COLOR'])
 const DROP_PREFIXES = ['CLAUDE', 'GT_', 'ELECTRON_', 'VSCODE_', 'npm_']
 
 export function buildPaneEnv(base: Record<string, string | undefined>): Record<string, string> {
@@ -99,6 +100,12 @@ export function buildPaneEnv(base: Record<string, string | undefined>): Record<s
   env.TERM = 'xterm-256color'
   env.COLORTERM = 'truecolor'
   env.TERM_PROGRAM = 'gerenciador-terminal'
+  // Git Bash de login (Windows): sem isso o /etc/profile faz cd para a home e o painel perde a pasta
+  if (process.platform === 'win32') {
+    env.CHERE_INVOKING = '1'
+    // o que o lançador <Git>\bin\bash.exe definiria: PATH com /mingw64/bin (git, etc.)
+    if (!env.MSYSTEM) env.MSYSTEM = 'MINGW64'
+  }
   return env
 }
 

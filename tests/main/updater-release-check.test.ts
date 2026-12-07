@@ -68,7 +68,13 @@ describe('escolha do arquivo', () => {
   })
   it('sem o arquivo da máquina ou plataforma desconhecida → null', () => {
     expect(pickAsset(r, { platform: 'linux', arch: 'arm64', appImage: true })).toBeNull()
+    expect(pickAsset(r, { platform: 'freebsd', arch: 'x64', appImage: false })).toBeNull()
+  })
+  it('Windows: o setup do NSIS; release sem ele (só Mac/Linux ainda) → null', () => {
+    expect(assetName('win-setup', '0.2.0', 'x64')).toBe('gerenciador-de-terminal-0.2.0-win-x64-setup.exe')
     expect(pickAsset(r, { platform: 'win32', arch: 'x64', appImage: false })).toBeNull()
+    const asset = { name: 'gerenciador-de-terminal-0.2.0-win-x64-setup.exe', url: 'https://x/w', size: 3 }
+    expect(pickAsset({ ...r, assets: [...r.assets, asset] }, { platform: 'win32', arch: 'x64', appImage: false })).toEqual({ kind: 'win-setup', asset })
   })
 })
 

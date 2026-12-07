@@ -4,6 +4,7 @@ import { errorMessage } from '../api'
 import { AGENT_LABEL } from '../agents-model'
 import { setUi, useUi } from '../store'
 import { ModalFrame } from './ModalFrame'
+import { keyLabel } from '../shortcuts'
 
 type Step = 'agents' | 'hooks' | 'codex'
 
@@ -99,7 +100,7 @@ export function SetupWizard() {
             <strong>Um passo no Codex (uma vez só):</strong> o Codex só roda hooks que você aprovou.
           </p>
           <ol>
-            <li>Abra uma sessão Codex pelo app (⌘T).</li>
+            <li>Abra uma sessão Codex pelo app ({keyLabel('new-session')}).</li>
             <li>
               Digite <code>/hooks</code> e confie no hook do <strong>Gerenciador de Terminal</strong> (gt-hook).
             </li>

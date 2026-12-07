@@ -7,6 +7,7 @@ import { accountUsage } from '../usage-model'
 import { accountsWithoutHooks } from '../sidebar-model'
 import { getUi, setUi, showError, useUi, type UiState } from '../store'
 import { ModalFrame } from './ModalFrame'
+import { isModKey, MOD_KEY } from '../shortcuts'
 
 function defaults(app: AppState, projectPath: string | null, worktreePath: string | null) {
   const project = app.projects.find((p) => p.path === projectPath) ?? app.projects[0]
@@ -46,7 +47,7 @@ export function NewSessionDialog({ req }: { req: NonNullable<UiState['newSession
       onClose={close}
       onKeyDown={(e) => {
         if (e.key === 'Escape') close()
-        if (e.key === 'Enter' && e.metaKey) open(true)
+        if (e.key === 'Enter' && isModKey(e)) open(true)
       }}
     >
       <h3>Nova sessão</h3>
@@ -118,7 +119,7 @@ export function NewSessionDialog({ req }: { req: NonNullable<UiState['newSession
           Só abrir terminal
         </button>
         <button className="primary" autoFocus disabled={!form.worktreePath || !form.accountId} onClick={() => open(true)}>
-          Abrir agente ⌘↵
+          Abrir agente {MOD_KEY === '⌘' ? '⌘↵' : 'Ctrl+Enter'}
         </button>
       </div>
     </ModalFrame>

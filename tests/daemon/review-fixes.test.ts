@@ -18,7 +18,8 @@ describe('I1: lsof com acento e sem LANG', () => {
   it('parseLsofCwd decodifica \\xNN', () => {
     expect(parseLsofCwd('p1\nfcwd\nn/tmp/a\\xc3\\xa7\\xc3\\xa3o x\n').get(1)).toBe('/tmp/ação x')
   })
-  it('cwdOf devolve o caminho com acento mesmo sem LANG no daemon', async () => {
+  // lsof e /bin/sleep: só Mac/Linux
+  it.skipIf(process.platform === 'win32')('cwdOf devolve o caminho com acento mesmo sem LANG no daemon', async () => {
     const dir = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gt-l-'))), 'ação x')
     fs.mkdirSync(dir)
     const saved = { LANG: process.env.LANG, LC_ALL: process.env.LC_ALL, LC_CTYPE: process.env.LC_CTYPE }
@@ -35,12 +36,13 @@ describe('I1: lsof com acento e sem LANG', () => {
 })
 
 describe('I2: ambiente herdado de uma sessão do Claude', () => {
-  it('remove CLAUDE*, AI_AGENT, GIT_EDITOR, PAGER, NODE_OPTIONS, ELECTRON_*, VSCODE_*, npm_*', () => {
+  it('remove CLAUDE*, AI_AGENT, GIT_EDITOR, PAGER, NODE_OPTIONS, NO_COLOR, ELECTRON_*, VSCODE_*, npm_*', () => {
     const env = buildPaneEnv({
-      PATH: '/bin', HOME: '/h', CLAUDE_EFFORT: 'medium', CLAUDE_PID: '1', AI_AGENT: 'claude-code_x', GIT_EDITOR: 'true', PAGER: 'cat',
+      PATH: '/bin', HOME: '/h', CLAUDE_EFFORT: 'medium', CLAUDE_PID: '1', AI_AGENT: 'claude-code_x', GIT_EDITOR: 'true', PAGER: 'cat', NO_COLOR: '1',
       NODE_OPTIONS: '--x', ELECTRON_RENDERER_URL: 'u', VSCODE_PID: '2', npm_lifecycle_event: 'dev',
     })
-    expect(Object.keys(env).sort()).toEqual(['COLORTERM', 'HOME', 'LANG', 'PATH', 'TERM', 'TERM_PROGRAM'])
+    const win = process.platform === 'win32' ? ['CHERE_INVOKING', 'MSYSTEM'] : []
+    expect(Object.keys(env).sort()).toEqual([...win, 'COLORTERM', 'HOME', 'LANG', 'PATH', 'TERM', 'TERM_PROGRAM'].sort())
   })
 })
 
@@ -51,8 +53,27 @@ describe('I4: interrupção com Esc não deixa 🟢/🟡 preso', () => {
   })
 })
 
+const WIN = process.platform === 'win32'
+
 describe('I7: hook tolera o script ausente', () => {
-  it('sem o script: sai 0, sem stdout; com o script: executa', async () => {
+  it.skipIf(!WIN)('Windows: powershell.exe explícito; sem o script sai 0; com o script fora do app sai 0; Codex responde {}', async () => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gt-c-')))
+    const script = path.join(dir, "pasta com espaço e 'aspas'", 'gt-hook.ps1')
+    const cmd = hookCommand(script)
+    expect(cmd).toMatch(/^powershell\.exe -NoProfile -ExecutionPolicy Bypass -Command "try \{ .* \} catch \{ \}; exit 0"$/)
+    // o que o shell entrega ao powershell.exe depois de tirar as aspas de fora
+    const run = (c: string, input: string) => {
+      const inner = /-Command "(.*)"$/.exec(c)![1]
+      const { GT_PANE_ID: _p, GT_SOCKET: _s, ...env } = process.env as Record<string, string>
+      return runWithInput('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', inner], input, env)
+    }
+    expect(await run(cmd, '{"hook_event_name":"Stop"}')).toMatchObject({ code: 0, stdout: '' })
+    expect((await run(hookCommand(script, 'codex'), '{}')).stdout).toBe('{}')
+    writeHookScript(script)
+    expect(await run(cmd, '{}')).toMatchObject({ code: 0, stdout: '' })
+    expect((await run(hookCommand(script, 'codex'), '{}')).stdout).toBe('{}')
+  }, 30_000)
+  it.skipIf(WIN)('sem o script: sai 0, sem stdout; com o script: executa', async () => {
     const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gt-c-')))
     const script = path.join(dir, 'pasta com espaço', 'gt-hook')
     const cmd = hookCommand(script)

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type React from 'react'
 import type { TeamFeedView } from '../../../shared/types'
 import { dropOnPane, floatPane, focusPane, hidePaneAnimated, PANE_MIME, revealPane } from '../actions'
+import { keyLabel } from '../shortcuts'
 import { errorMessage } from '../api'
 import { dropZone, type DropZone } from '../layout'
 import { useUi } from '../store'
@@ -118,7 +119,7 @@ export function TeamPane({ paneId, floating }: { paneId: string; floating?: bool
           <FloatControls paneId={paneId} />
         ) : (
           <>
-            <button className="ph-close" title="Flutuar · ⇧⌘F" onClick={() => floatPane(paneId)}>
+            <button className="ph-close" title={`Flutuar · ${keyLabel('toggle-float')}`} onClick={() => floatPane(paneId)}>
               ⧉
             </button>
             <button className="ph-close" title="Fechar o grupo" onClick={() => void hidePaneAnimated(paneId)}>

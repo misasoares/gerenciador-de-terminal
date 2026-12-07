@@ -3,7 +3,8 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { canWriteTarget, createInstallTrigger, helperEnv, installTarget, runInstall, stamp, waitSocketGone } from '../../src/main/updater/install'
+import { ipcPath } from '../../src/shared/ipc-path'
+import { canWriteTarget, createInstallTrigger, helperEnv, installTarget, runInstall, stamp, waitSocketGone, WIN_UNINSTALLER } from '../../src/main/updater/install'
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'gt-inst-'))
 
@@ -54,6 +55,22 @@ describe('instalação', () => {
     await runInstall({ updatesDir: upd, stateFile: '/nao/existe.json', helperSource: src, from: '0.1.0', ready: { version: '0.2.0', kind: 'appimage', file: 'f' }, target: 't', appPid: 1, env: {}, stopDaemon: async () => {}, spawnDetached: () => {}, quit: () => {} })
     expect(fs.readdirSync(upd).sort()).toEqual(['pending.json', 'update-helper.sh'])
   })
+  it('Windows: copia o update-helper.ps1 e chama pelo powershell.exe', async () => {
+    const upd = path.join(tmp(), 'updates')
+    const src = path.join(tmp(), 'h.ps1')
+    fs.writeFileSync(src, '# ps')
+    let spawned: { cmd: string; args: string[] } | null = null
+    const exe = 'C:\\P\\Gerenciador de Terminal.exe'
+    await runInstall({
+      updatesDir: upd, stateFile: '/nao/existe.json', helperSource: src, from: '0.1.0',
+      ready: { version: '0.2.0', kind: 'win-setup', file: 'C:\\u\\setup.exe' }, target: exe, appPid: 7, env: {},
+      stopDaemon: async () => {}, spawnDetached: (cmd, args) => (spawned = { cmd, args }), quit: () => {},
+    })
+    const helper = path.join(upd, 'update-helper.ps1')
+    expect(fs.readFileSync(helper, 'utf8')).toBe('# ps')
+    expect(spawned!.cmd).toBe('powershell.exe')
+    expect(spawned!.args).toEqual(['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', helper, 'win-setup', '7', exe, 'C:\\u\\setup.exe', upd, '0.2.0', '0.1.0'])
+  })
   it('carimbo de horário', () => {
     expect(stamp(new Date('2026-01-02T03:04:05Z'))).toBe('20260102-030405')
   })
@@ -66,7 +83,7 @@ describe('daemon encerrado', () => {
   it('true quando o socket para de aceitar; false se continuar no limite', async () => {
     const sock = path.join(tmp(), 's.sock')
     const srv = net.createServer((c) => c.end())
-    await new Promise<void>((r) => srv.listen(sock, r))
+    await new Promise<void>((r) => srv.listen(ipcPath(sock), r))
     expect(await waitSocketGone(sock, 300)).toBe(false)
     setTimeout(() => srv.close(), 100)
     expect(await waitSocketGone(sock, 3000)).toBe(true)
@@ -80,12 +97,20 @@ describe('onde trocar', () => {
     expect(installTarget('linux', '/tmp/.mount_x/gt', '/home/u/Apps/gt.AppImage')).toBe('/home/u/Apps/gt.AppImage')
     expect(installTarget('linux', '/opt/gerenciador-de-terminal/gt', undefined)).toBeNull()
   })
+  it('Windows: o .exe instalado pelo NSIS (com o desinstalador ao lado); Electron solto: nada', () => {
+    const exe = 'C:\\Users\\u\\AppData\\Local\\Programs\\Gerenciador de Terminal\\Gerenciador de Terminal.exe'
+    const seen: string[] = []
+    const has = (p: string) => (seen.push(p), true)
+    expect(installTarget('win32', exe, undefined, has)).toBe(exe)
+    expect(seen).toEqual([`C:\\Users\\u\\AppData\\Local\\Programs\\Gerenciador de Terminal\\${WIN_UNINSTALLER}`])
+    expect(installTarget('win32', 'D:\\repo\\node_modules\\electron\\dist\\electron.exe', undefined, () => false)).toBeNull()
+  })
   it('pasta gravável sim; translocado ou sem escrita não', () => {
     const d = tmp()
     expect(canWriteTarget(path.join(d, 'X.app'))).toBe(true)
     expect(canWriteTarget('/private/var/folders/x/AppTranslocation/abc/d/X.app')).toBe(false)
-    // como root (testes Linux no Docker) toda pasta aceita escrita
-    if (process.getuid?.() !== 0) {
+    // como root (testes Linux no Docker) toda pasta aceita escrita; no Windows o chmod não tira a escrita
+    if (process.platform !== 'win32' && process.getuid?.() !== 0) {
       const ro = tmp()
       fs.chmodSync(ro, 0o500)
       expect(canWriteTarget(path.join(ro, 'X.app'))).toBe(false)

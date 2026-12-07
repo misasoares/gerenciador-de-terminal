@@ -1,15 +1,16 @@
 import { addProjectFlow } from '../flows'
+import { keyLabel, keyRangeLabel } from '../shortcuts'
 
-const SHORTCUTS = [
-  ['⌘T', 'nova sessão'],
-  ['⌘D / ⇧⌘D', 'dividir'],
-  ['⌘W', 'esconder'],
-  ['⌘1…9', 'abas'],
-  ['⌥⌘←→', 'foco'],
-  ['⌘B', 'sidebar'],
-  ['⌘J', 'próxima que precisa de mim'],
-  ['⌘K', 'buscar'],
-  ['⌘,', 'preferências'],
+const shortcuts = (): [string, string][] => [
+  [keyLabel('new-session'), 'nova sessão'],
+  [`${keyLabel('split-right')} / ${keyLabel('split-down')}`, 'dividir'],
+  [keyLabel('hide-pane'), 'esconder'],
+  [keyRangeLabel('tab-1', '1…9'), 'abas'],
+  [keyRangeLabel('focus-left', '←→'), 'foco'],
+  [keyLabel('toggle-sidebar'), 'sidebar'],
+  [keyLabel('next-attention'), 'próxima que precisa de mim'],
+  [keyLabel('palette'), 'buscar'],
+  [keyLabel('preferences'), 'preferências'],
 ]
 
 /** 2m: CTA + arrastar pasta + atalhos */
@@ -17,7 +18,9 @@ export function EmptyState({ hasProjects }: { hasProjects: boolean }) {
   return (
     <div className="empty-state">
       {hasProjects ? (
-        <p>Nenhum painel nesta aba. ⌘T abre uma nova sessão; ⌘D abre um terminal.</p>
+        <p>
+          Nenhum painel nesta aba. {keyLabel('new-session')} abre uma nova sessão; {keyLabel('split-right')} abre um terminal.
+        </p>
       ) : (
         <>
           <p className="empty-title">Nenhum projeto adicionado</p>
@@ -28,11 +31,13 @@ export function EmptyState({ hasProjects }: { hasProjects: boolean }) {
         </>
       )}
       <div className="shortcuts">
-        {SHORTCUTS.map(([k, v]) => (
-          <span key={k}>
-            <kbd>{k}</kbd> {v}
-          </span>
-        ))}
+        {shortcuts()
+          .filter(([k]) => k && k !== ' / ')
+          .map(([k, v]) => (
+            <span key={v}>
+              <kbd>{k}</kbd> {v}
+            </span>
+          ))}
       </div>
     </div>
   )

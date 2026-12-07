@@ -4,12 +4,15 @@ import os from 'node:os'
 import path from 'node:path'
 import { makeUsageReader } from './usage/read'
 import { makeMemReader, snapshotPsDetail } from './machine/read'
-import { Daemon, defaultShell } from './daemon'
+import { Daemon } from './daemon'
+import { paneShell } from './platform/shell'
 import { acquireLock, releaseLock } from './lock'
+import { hookScriptName } from './hooks'
+import { ipcPath } from '../shared/ipc-path'
 
 function alreadyRunning(sock: string): Promise<boolean> {
   return new Promise((resolve) => {
-    const s = net.createConnection(sock)
+    const s = net.createConnection(ipcPath(sock))
     s.once('connect', () => {
       s.destroy()
       resolve(true)
@@ -44,14 +47,15 @@ async function main(): Promise<void> {
     process.exit(0)
   }
   process.on('exit', () => releaseLock(lockPath))
+  const shell = paneShell()
   const daemon = await Daemon.start({
     home,
     socketPath,
     stateFile: path.join(home, 'state.json'),
-    hookScriptPath: path.join(home, 'bin', 'gt-hook'),
+    hookScriptPath: path.join(home, 'bin', hookScriptName()),
     userHome: os.homedir(),
-    shell: defaultShell(),
-    shellArgs: ['-il'],
+    shell: shell.shell,
+    shellArgs: shell.args,
     usageRead: makeUsageReader({ userHome: os.homedir() }),
     machineMem: makeMemReader(),
     machinePs: snapshotPsDetail,

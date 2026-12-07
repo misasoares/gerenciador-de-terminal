@@ -11,6 +11,7 @@ import { properties } from '@codemirror/legacy-modes/mode/properties'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import { dirtyFiles, dropOnPane, floatPane, focusPane, openFile, PANE_MIME, pendingLine, requestCloseFile } from '../actions'
+import { keyLabel } from '../shortcuts'
 import { FloatControls } from './FloatControls'
 import { MediaView } from './MediaView'
 import { GalleryPane } from './GalleryPane'
@@ -238,7 +239,7 @@ function FileView({ paneId, floating }: { paneId: string; floating?: boolean }) 
           <FloatControls paneId={paneId} />
         ) : (
           <>
-            <button className="ph-close" title="Flutuar · ⇧⌘F" onClick={() => floatPane(paneId)}>
+            <button className="ph-close" title={`Flutuar · ${keyLabel('toggle-float')}`} onClick={() => floatPane(paneId)}>
               ⧉
             </button>
             <button className="ph-close" title="Fechar arquivo" onClick={() => void requestCloseFile(paneId)}>

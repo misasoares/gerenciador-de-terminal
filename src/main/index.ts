@@ -27,6 +27,9 @@ import { Updater } from './updater/updater'
 import { canWriteTarget, createInstallTrigger, installTarget, runInstall, waitSocketGone } from './updater/install'
 import { clearAfterUpdate, markStarted, openThenConfirm, readAfterUpdate } from './updater/after-update'
 
+// Windows: mesma identidade do atalho do instalador, senão a barra de tarefas agrupa como "Electron"
+if (process.platform === 'win32') app.setAppUserModelId('dev.misasoares.gerenciador-terminal')
+
 const notifications = new NotifyKeeper()
 const platform = platformOf(process.platform)
 /** atalhos em vigor; o renderer manda os resolvidos pelas preferências (gt:keybindings) */
@@ -108,7 +111,7 @@ const installUpdate = createInstallTrigger({
     runInstall({
       updatesDir,
       stateFile: path.join(home, 'state.json'),
-      helperSource: path.join(process.resourcesPath, 'update-helper.sh'),
+      helperSource: path.join(process.resourcesPath, process.platform === 'win32' ? 'update-helper.ps1' : 'update-helper.sh'),
       from: app.getVersion(),
       ready,
       target: updateTarget!,
@@ -121,7 +124,7 @@ const installUpdate = createInstallTrigger({
         await service.shutdownDaemon(false)
         if (!(await waitSocketGone(socketPath, 10_000))) console.error('atualização: o daemon não encerrou em 10 s; seguindo')
       },
-      spawnDetached: (cmd, args, env) => spawn(cmd, args, { detached: true, stdio: 'ignore', env }).unref(),
+      spawnDetached: (cmd, args, env) => spawn(cmd, args, { detached: true, stdio: 'ignore', env, windowsHide: true }).unref(),
       quit: () => app.quit(),
     }),
 })

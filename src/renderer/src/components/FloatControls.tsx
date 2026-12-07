@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { motion } from 'motion/react'
 import { dockFloat, hideFloat } from '../actions'
+import { keyLabel } from '../shortcuts'
 import { showError, useUi } from '../store'
 import { useMotionPreset } from '../use-motion'
 import { GLASS } from '../view'
@@ -31,7 +32,7 @@ export function FloatControls({ paneId }: { paneId: string }) {
       <button className={opacity < 1 || open ? 'on' : ''} title={`${NAME} · ${Math.round(opacity * 100)}%`} onClick={() => setOpen((v) => !v)}>
         ◐
       </button>
-      <button title="Encaixar na grade · ⇧⌘F" onClick={() => dockFloat(paneId)}>
+      <button title={`Encaixar na grade · ${keyLabel('toggle-float')}`} onClick={() => dockFloat(paneId)}>
         ⤓
       </button>
       <button title="Esconder (a sessão continua rodando)" onClick={() => void hideFloat(paneId)}>

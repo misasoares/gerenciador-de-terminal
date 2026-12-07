@@ -1,6 +1,7 @@
 import type { AgentKind } from '../../shared/types'
 import { execFile } from 'node:child_process'
 import fs from 'node:fs'
+import { snapshotWinProcs } from './win-procs'
 
 export interface Proc {
   pid: number
@@ -128,11 +129,14 @@ export function run(cmd: string, args: string[]): Promise<string> {
 }
 
 export async function snapshotProcs(): Promise<Proc[]> {
+  // Windows não tem grupo de primeiro plano: todos contam como '+' e vale o descendente mais fundo
+  if (process.platform === 'win32') return (await snapshotWinProcs()).map((p) => ({ pid: p.pid, ppid: p.ppid, stat: '+', args: p.args }))
   return parsePs(await run('/bin/ps', ['-A', '-o', 'pid=,ppid=,stat=,args=']))
 }
 
 export async function cwdOf(pids: number[]): Promise<Map<number, string>> {
-  if (pids.length === 0) return new Map()
+  // Windows: o cwd de outro processo só sai lendo a memória dele; a pasta vem dos hooks (cwd, CwdChanged)
+  if (pids.length === 0 || process.platform === 'win32') return new Map()
   if (process.platform === 'linux') {
     const m = new Map<number, string>()
     for (const pid of pids) {

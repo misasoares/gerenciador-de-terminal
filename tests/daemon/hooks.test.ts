@@ -9,6 +9,7 @@ import type { ClientRequest } from '../../src/shared/protocol'
 import { runWithInput } from '../helpers/run'
 import { waitFor } from '../helpers/wait'
 
+const WIN = process.platform === 'win32'
 const tmp = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gt-h-')))
 const CMD = '"/Users/u/.gerenciador-terminal/bin/gt-hook"'
 const RTK = { matcher: 'Bash', hooks: [{ type: 'command', command: 'rtk hook' }] }
@@ -36,7 +37,8 @@ describe('mergeHooks', () => {
 })
 
 describe('installHooks', () => {
-  it('escreve no alvo do symlink, mantém o symlink e faz backup', () => {
+  // symlink no Windows exige modo desenvolvedor/admin; o cswap (perfis por symlink) é só Mac/Linux
+  it.skipIf(WIN)('escreve no alvo do symlink, mantém o symlink e faz backup', () => {
     const dir = tmp()
     const real = path.join(dir, 'real.json')
     const link = path.join(dir, 'settings.json')
@@ -65,7 +67,7 @@ describe('installHooks', () => {
 })
 
 describe('checkProfiles', () => {
-  it('lista cada arquivo real sem hooks uma única vez (symlinks dos perfis do cswap)', () => {
+  it.skipIf(WIN)('lista cada arquivo real sem hooks uma única vez (symlinks dos perfis do cswap)', () => {
     const home = tmp()
     const main = path.join(home, '.claude', 'settings.json')
     fs.mkdirSync(path.dirname(main), { recursive: true })
@@ -83,7 +85,7 @@ describe('checkProfiles', () => {
   })
 })
 
-describe('script gt-hook', () => {
+describe.skipIf(WIN)('script gt-hook', () => {
   let server: RpcServer | null = null
   afterEach(async () => { await server?.close(); server = null })
 

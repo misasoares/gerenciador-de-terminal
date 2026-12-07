@@ -5,6 +5,7 @@ import { conflictPartners } from '../conflicts-model'
 import { addProjectFlow, analyzeConflictsFlow, projectMenu, sessionMenu, worktreeMenu } from '../flows'
 import { buildSidebar, isExpanded, railLabel, splitWorktrees, type ProjectItem, type SessionItem } from '../sidebar-model'
 import { setUi, showError, useUi } from '../store'
+import { keyLabel } from '../shortcuts'
 import { STATUS_DOT } from './PaneHeader'
 import { textOn } from '../header'
 import { useMotionPreset } from '../use-motion'
@@ -58,7 +59,7 @@ function SessionRow({ s, outside }: { s: SessionItem; outside?: boolean }) {
       )}
       {s.tab !== null && (
         <span className="sb-tab" title={`aberta na aba ${s.tab}`}>
-          ⌘{s.tab}
+          {s.tab <= 9 && keyLabel(`tab-${s.tab}`) ? keyLabel(`tab-${s.tab}`) : `aba ${s.tab}`}
         </span>
       )}
       {outside && (

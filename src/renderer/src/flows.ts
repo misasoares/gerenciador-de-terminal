@@ -7,6 +7,7 @@ import type { ProjectItem, SessionItem, WorktreeItem } from './sidebar-model'
 import { getUi, setUi, showError } from './store'
 import { teamPaneId } from './team-model'
 import { REMOTE } from './view'
+import { keyLabel } from './shortcuts'
 
 export async function addProjectFlow(dir?: string): Promise<void> {
   // janela remota: a pasta é da máquina, escolhida no seletor do app
@@ -51,7 +52,7 @@ export function analyzeConflictsFlow(projectPath: string): void {
 
 export async function worktreeMenu(p: ProjectItem, w: WorktreeItem): Promise<void> {
   const choice = await window.gt.contextMenu([
-    { id: 'new', label: 'Nova sessão…  ⌘T' },
+    { id: 'new', label: `Nova sessão…  ${keyLabel('new-session')}`.trimEnd() },
     { id: 'shell', label: 'Terminal comum' },
     { id: 'conv', label: 'Conversas desta worktree…' },
     { id: 'file', label: 'Abrir arquivo…' },
@@ -124,7 +125,7 @@ export async function sessionMenu(s: SessionItem): Promise<void> {
     s.alive
       ? [
           { id: 'focus', label: 'Focar painel' },
-          { id: 'toggle', label: s.hidden ? 'Mostrar' : 'Esconder  ⌘W' },
+          { id: 'toggle', label: s.hidden ? 'Mostrar' : `Esconder  ${keyLabel('hide-pane')}`.trimEnd() },
           { id: 'float', label: s.floating ? 'Encaixar' : 'Flutuar' },
           { id: '-', label: '' },
           ...tabs.map((t, i) => ({ id: `tab:${t.id}`, label: `Mover para aba ${i + 1} · ${t.name}`, enabled: s.tab !== i + 1 })),
