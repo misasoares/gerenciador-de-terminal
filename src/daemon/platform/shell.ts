@@ -54,4 +54,37 @@ export function paneShell(platform: NodeJS.Platform = process.platform, env: Nod
   return { shell: os.userInfo().shell || env.SHELL || '/bin/zsh', args: ['-il'] }
 }
 
-export const isPosixShell = (shell: string): boolean => !/powershell|pwsh|cmd\.exe$/i.test(shell)
+/**
+ * Git Bash, a cada prompt: OSC 7 com o $PWD (printf é builtin, não abre processo).
+ * No Windows o daemon não consegue ler a pasta de outro processo; é assim que ele vê o cd.
+ */
+export const OSC7_PROMPT_COMMAND = `printf '\\033]7;file://%s%s\\007' "$HOSTNAME" "$PWD"`
+
+/** PROMPT_COMMAND dos painéis: o do OSC 7 antes do que o usuário já tinha */
+export function withOsc7(existing: string | undefined): string {
+  if (!existing) return OSC7_PROMPT_COMMAND
+  if (existing.includes(OSC7_PROMPT_COMMAND)) return existing
+  return `${OSC7_PROMPT_COMMAND}; ${existing}`
+}
+
+/**
+ * file://host/d/x (OSC 7 do Git Bash) → D:\x. /tmp é a pasta temporária do usuário (fstab do Git);
+ * outros caminhos absolutos (/usr, /etc…) ficam dentro da pasta do Git, a dois níveis do usr\bin\bash.exe.
+ */
+export function osc7ToWinPath(uri: string, bash: string, tmp: string): string | null {
+  const m = /^file:\/\/[^/]*(\/.*)$/.exec(uri)
+  if (!m) return null
+  let p = m[1]
+  try {
+    p = decodeURIComponent(p)
+  } catch {
+    // $PWD vem cru (sem %XX); um % solto no nome fica como está
+  }
+  const drive = /^\/([a-zA-Z])(\/.*)?$/.exec(p)
+  if (drive) return path.win32.normalize(`${drive[1].toUpperCase()}:\\${(drive[2] ?? '').replace(/\//g, '\\')}`)
+  if (p === '/tmp' || p.startsWith('/tmp/')) return path.win32.join(tmp, p.slice(4))
+  const root = /\\usr\\bin\\bash\.exe$/i.test(bash) ? path.win32.dirname(path.win32.dirname(path.win32.dirname(bash))) : path.win32.dirname(path.win32.dirname(bash))
+  return path.win32.join(root, p)
+}
+
+export const isPosixShell =(shell: string): boolean => !/powershell|pwsh|cmd\.exe$/i.test(shell)
