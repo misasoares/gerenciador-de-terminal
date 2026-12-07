@@ -107,6 +107,13 @@ export interface WorktreeView extends WorktreeInfo {
   git: GitStatus | null
 }
 
+/** resposta de dir.list: o seletor de pasta da máquina remota */
+export interface DirListing {
+  path: string
+  parent: string | null
+  entries: { name: string; git: boolean }[]
+}
+
 export interface ProjectConfig {
   /** caminho da worktree principal; também é o id do projeto */
   path: string

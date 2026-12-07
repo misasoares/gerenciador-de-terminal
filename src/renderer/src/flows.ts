@@ -6,9 +6,15 @@ import { closeDeadPane, closeTab, setTabColor, moveToTab, openNewPane, openNewSe
 import type { ProjectItem, SessionItem, WorktreeItem } from './sidebar-model'
 import { getUi, setUi, showError } from './store'
 import { teamPaneId } from './team-model'
+import { REMOTE } from './view'
 import { keyLabel } from './shortcuts'
 
 export async function addProjectFlow(dir?: string): Promise<void> {
+  // janela remota: a pasta é da máquina, escolhida no seletor do app
+  if (!dir && REMOTE) {
+    setUi({ modal: { kind: 'remote-folder' } })
+    return
+  }
   try {
     const path = dir ?? (await window.gt.pickFolder())
     if (!path) return
@@ -50,7 +56,7 @@ export async function worktreeMenu(p: ProjectItem, w: WorktreeItem): Promise<voi
     { id: 'shell', label: 'Terminal comum' },
     { id: 'conv', label: 'Conversas desta worktree…' },
     { id: 'file', label: 'Abrir arquivo…' },
-    { id: 'finder', label: 'Abrir no Finder' },
+    ...(REMOTE ? [] : [{ id: 'finder', label: 'Abrir no Finder' }]),
     { id: '-', label: '' },
     { id: 'remove', label: 'Remover worktree…', enabled: !w.isMain },
   ])
@@ -206,16 +212,18 @@ export function chooseConversationFor(paneId: string): void {
   })
 }
 
-export async function restartDaemonFlow(): Promise<void> {
+/** devolve true se reiniciou (false = cancelado na confirmação) */
+export async function restartDaemonFlow(): Promise<boolean> {
   const working = (getUi().app?.panes ?? []).filter((p) => p.claude?.status === 'working').length
   const r = await window.gt.confirm({
     message: 'Reiniciar o daemon?',
     detail: `Todas as sessões serão finalizadas e poderão ser retomadas em seguida.${working ? `\n\n${working} sessão(ões) 🟢 ainda estão trabalhando.` : ''}`,
     confirmLabel: 'Reiniciar',
   })
-  if (!r.ok) return
+  if (!r.ok) return false
   setUi({ versionMismatch: null })
   await window.gt.restartDaemon()
+  return true
 }
 
 /** ação do item de atualização da barra de status */

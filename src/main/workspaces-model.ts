@@ -31,3 +31,11 @@ export function openAfterUpdate(list: WorkspaceSummary[]): string[] {
   const open = list.filter((w) => w.open).map((w) => w.id)
   return open.length > 0 ? open : [list[0]?.id ?? 'principal']
 }
+
+/**
+ * Linux: fechar a última janela encerra a interface, mas só se não houver janela de outra conexão
+ * (uma janela remota aberta mantém o app de pé).
+ */
+export function lastWindowQuits(o: { platformQuits: boolean; ownWindows: number; otherWindows: number; chooser: boolean }): boolean {
+  return o.platformQuits && o.ownWindows === 1 && !o.chooser && o.otherWindows === 0
+}

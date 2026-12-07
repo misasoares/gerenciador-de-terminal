@@ -2,10 +2,12 @@ import net from 'node:net'
 import { encode, LineDecoder } from './framing'
 import { ipcPath } from './ipc-path'
 import type { ClientRequest, ServerMessage } from './protocol'
+import { timeoutFor } from './rpc-timeouts'
 
 interface Pending {
   resolve: (v: unknown) => void
   reject: (e: Error) => void
+  timer: ReturnType<typeof setTimeout> | null
 }
 
 export class RpcClient {
@@ -22,7 +24,10 @@ export class RpcClient {
     })
     sock.on('error', () => {})
     sock.on('close', () => {
-      for (const p of this.pending.values()) p.reject(new Error('conexão com o daemon encerrada'))
+      for (const p of this.pending.values()) {
+        if (p.timer) clearTimeout(p.timer)
+        p.reject(new Error('conexão com o daemon encerrada'))
+      }
       this.pending.clear()
       for (const l of this.closeListeners) l()
     })
@@ -46,10 +51,18 @@ export class RpcClient {
     })
   }
 
-  request<T = unknown>(req: ClientRequest): Promise<T> {
+  /** timeoutMs: padrão timeoutFor(req.t); 0 = sem limite. A resposta que chegar depois do limite é ignorada. */
+  request<T = unknown>(req: ClientRequest, timeoutMs = timeoutFor(req.t)): Promise<T> {
     const id = this.nextId++
     return new Promise<T>((resolve, reject) => {
-      this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject })
+      const timer =
+        timeoutMs > 0
+          ? setTimeout(() => {
+              if (!this.pending.delete(id)) return
+              reject(new Error('tempo esgotado esperando o daemon'))
+            }, timeoutMs)
+          : null
+      this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject, timer })
       this.sock.write(encode({ id, req }))
     })
   }
@@ -71,11 +84,17 @@ export class RpcClient {
     this.sock.end()
   }
 
+  /** derruba o socket na hora (sem esperar o daemon): os pedidos pendentes falham e o onClose dispara */
+  destroy(): void {
+    this.sock.destroy()
+  }
+
   private dispatch(m: ServerMessage): void {
     if (m.t === 'reply') {
       const p = this.pending.get(m.id)
       if (!p) return
       this.pending.delete(m.id)
+      if (p.timer) clearTimeout(p.timer)
       if (m.ok) p.resolve(m.result)
       else p.reject(new Error(m.error))
       return

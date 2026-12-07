@@ -1,7 +1,8 @@
+import type { ConnState, RemoteInfo } from './remote'
 import type { Account, AgentKind, AppState, Bounds, HookPayload, Layout, FilePaneMeta, MachineDetail, MachineView } from './types'
 import type { TerminalSettings } from './settings'
 
-export const PROTOCOL_VERSION = 2
+export const PROTOCOL_VERSION = 3
 
 export type ClientRequest =
   | { t: 'hello'; role: 'app' | 'hook'; version: number; workspaceId?: string }
@@ -27,6 +28,8 @@ export type ClientRequest =
   | { t: 'file.read'; path: string }
   | { t: 'file.write'; path: string; content: string; expectedMtimeMs: number | null }
   | { t: 'file.list'; root: string }
+  /** pastas de um diretório da máquina do daemon ('~' = pasta pessoal) */
+  | { t: 'dir.list'; path: string }
   | { t: 'file.exists'; cwd: string; paths: string[]; bases?: string[] }
   | { t: 'file.watch'; path: string }
   | { t: 'file.unwatch'; path: string }
@@ -73,6 +76,8 @@ export type ServerMessage =
   | { t: 'file.changed'; path: string; mtimeMs: number | null }
   /** mensagens, eventos ou membros de alguma equipe mudaram: os grupos abertos recarregam */
   | { t: 'team.changed' }
+  /** o daemon pulou dados deste painel (a janela não acompanhava): a janela deve refazer o pane.attach */
+  | { t: 'pane.resync'; paneId: string }
 
 /** eventos que o processo principal do Electron entrega ao renderer */
 export type BridgeEvent =
@@ -80,3 +85,5 @@ export type BridgeEvent =
   | { t: 'disconnected' }
   | { t: 'reconnected' }
   | { t: 'version-mismatch'; daemon: string; app: string }
+  /** janela de uma conexão remota (ou a janela de conectar): passo ou erro da conexão */
+  | { t: 'remote.state'; state: ConnState; info: RemoteInfo }

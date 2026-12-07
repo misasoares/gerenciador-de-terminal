@@ -1,5 +1,7 @@
 import { AnimatePresence } from 'motion/react'
 import { AttentionIsland } from './components/AttentionIsland'
+import { ConnectScreen } from './components/ConnectScreen'
+import { RemoteBanner } from './components/RemoteBanner'
 import { EmptyState } from './components/EmptyState'
 import { HooksBanner } from './components/HooksBanner'
 import { Modals } from './components/Modals'
@@ -9,12 +11,13 @@ import { StatusBar } from './components/StatusBar'
 import { Workspace } from './components/Workspace'
 import { addProjectFlow } from './flows'
 import { useUi } from './store'
+import { REMOTE } from './view'
 
 export function App() {
   const ready = useUi((s) => s.app !== null)
   const hasProjects = useUi((s) => (s.app?.projects.length ?? 0) > 0)
   const newSession = useUi((s) => s.newSession)
-  if (!ready) return <div className="loading">Conectando ao daemon…</div>
+  if (!ready) return <ConnectScreen />
   return (
     <div
       className="app"
@@ -23,13 +26,15 @@ export function App() {
       }}
       onDrop={(e) => {
         const file = e.dataTransfer.files[0]
-        if (!file) return
+        // janela remota: a pasta arrastada é do Mac, não da máquina
+        if (!file || REMOTE) return
         e.preventDefault()
         void addProjectFlow(window.gt.pathForFile(file))
       }}
     >
       <Sidebar />
       <main className="main">
+        <RemoteBanner />
         <HooksBanner />
         <Workspace empty={<EmptyState hasProjects={hasProjects} />} onAddProject={(dir) => void addProjectFlow(dir)} />
         <StatusBar />

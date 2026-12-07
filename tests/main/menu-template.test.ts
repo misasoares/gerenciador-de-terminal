@@ -59,4 +59,33 @@ describe('menuTemplate', () => {
     const sessao = menuTemplate({ send: () => {}, quitAll: () => {}, platform: 'mac', bindings: resolveBindings('mac', {}) }).find((m) => m.label === 'Sessão')!
     expect((sessao.submenu as MenuItemConstructorOptions[]).some((i) => i.label === 'Flutuar / encaixar painel')).toBe(true)
   })
+
+  it('menu Janela: conectar a uma máquina remota e um grupo por conexão', () => {
+    const calls: string[] = []
+    const remote = [{ key: 'abcd1234', label: 'Cliente A · servidor', workspaces: [{ id: 'principal', name: 'Principal', open: true, sessions: 1, attention: 0, tabs: [], hidden: [], floating: [] }] }]
+    const m = flat(
+      menuTemplate({
+        send: () => {},
+        quitAll: () => {},
+        platform: 'mac',
+        bindings: resolveBindings('mac', {}),
+        workspaces: [],
+        remoteGroups: remote,
+        connectRemote: () => calls.push('conectar'),
+        openRemoteWorkspace: (key, id) => calls.push(`abrir ${key} ${id}`),
+        disconnect: (key) => calls.push(`desconectar ${key}`),
+      }),
+    )
+    const byLabel = (l: string) => m.find((i) => i.label === l)!
+    ;(byLabel('Conectar a uma máquina remota…').click as () => void)()
+    expect(byLabel('Cliente A · servidor').enabled).toBe(false)
+    ;(m.find((i) => i.label === 'Principal' && i.type === 'checkbox')!.click as () => void)()
+    ;(byLabel('Desconectar').click as () => void)()
+    expect(calls).toEqual(['conectar', 'abrir abcd1234 principal', 'desconectar abcd1234'])
+  })
+
+  it('menu Janela: sem connectRemote (Windows) não oferece conectar a uma máquina remota', () => {
+    const m = flat(menuTemplate({ send: () => {}, quitAll: () => {}, platform: 'linux', bindings: resolveBindings('linux', {}), workspaces: [] }))
+    expect(m.some((i) => i.label === 'Conectar a uma máquina remota…')).toBe(false)
+  })
 })

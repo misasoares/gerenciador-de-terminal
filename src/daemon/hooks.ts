@@ -22,7 +22,11 @@ export const CODEX_HOOK_EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreToolUs
 
 export const HOOK_MARKER = 'gt-hook'
 
+/** sobe quando o script muda; o daemon não regrava o canônico se o de lá for de versão igual ou maior */
+export const HOOK_SCRIPT_VERSION = 2
+
 export const GT_HOOK_SCRIPT = `#!/bin/sh
+# gt-hook-versao: ${HOOK_SCRIPT_VERSION}
 # gerenciador-terminal: repassa o evento do agente (Claude Code ou Codex) ao daemon do app.
 # Uso: gt-hook [claude|codex]. Fora do app (sem GT_PANE_ID) ou sem daemon, não faz nada.
 # $PPID é a CLI (o hookCommand faz exec): o daemon confere se ela está mesmo no painel do GT_PANE_ID.
@@ -42,6 +46,17 @@ cfg=$(printf '%s' "$dir" | sed 's/\\\\/\\\\\\\\/g; s/"/\\\\"/g')
 } | nc -U -w 1 "$GT_SOCKET" >/dev/null 2>&1
 done_
 `
+
+/** versão do script pela linha "# gt-hook-versao: N"; sem ela (scripts antigos) é 1 */
+export function hookScriptVersion(content: string): number {
+  const m = content.match(/^# gt-hook-versao: (\d+)$/m)
+  return m ? Number(m[1]) : 1
+}
+
+/** grava quando o script falta ou é de versão menor que a deste daemon */
+export function shouldWriteHookScript(existing: string | null): boolean {
+  return existing === null || hookScriptVersion(existing) < HOOK_SCRIPT_VERSION
+}
 
 /**
  * Windows: não há `nc` para o named pipe; o hookCommand chama o powershell.exe, que carrega este script. O script lê o stdin em bytes (acentos intactos), monta o mesmo envelope do gt-hook POSIX e

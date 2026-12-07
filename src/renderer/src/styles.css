@@ -83,6 +83,10 @@ button.primary { background: var(--accent); color: var(--fg-on-accent); }
 button.danger { background: var(--danger); color: var(--fg-on-accent); }
 button:disabled { opacity: 0.5; cursor: default; }
 .loading, .empty { display: grid; place-items: center; height: 100%; color: var(--fg-dim); }
+.connect-screen { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; height: 100%; padding: 24px; text-align: center; color: var(--fg-dim); }
+.connect-title { color: var(--fg); font-weight: 600; }
+.connect-detail { max-width: 520px; color: var(--fg-dim); overflow-wrap: anywhere; user-select: text; }
+.connect-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 6px; }
 
 .app { display: flex; height: 100%; }
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -557,3 +561,20 @@ button:not(.island):active, .tab:active, .sb-session:active, .theme-card:active,
 .switch-knob { position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: var(--fg-on-accent); transition: transform 0.15s; }
 .switch.on .switch-knob { transform: translateX(13px); }
 .mp-switch { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
+
+/* janela de conexão remota */
+.sb-remote { display: block; width: fit-content; max-width: 100%; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 1px 6px; border-radius: var(--radius-sm); font-size: 10px; letter-spacing: 0; text-transform: none; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--fg); }
+.remote-folder-head { padding: 10px 12px 6px; }
+.remote-folder-title { font-weight: 600; }
+.remote-folder-path { color: var(--fg-dim); font-size: var(--text-sm); word-break: break-all; }
+.remote-folder .modal-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 12px; }
+.remote-banner { display: flex; align-items: center; gap: 10px; padding: 6px 12px; font-size: var(--text-sm); background: color-mix(in srgb, var(--accent) 14%, transparent); border-bottom: 1px solid var(--border); }
+.remote-banner.error { background: color-mix(in srgb, var(--warn) 18%, transparent); }
+.connect-window { display: flex; flex-direction: column; gap: 10px; }
+.connect-window .cw-row { display: grid; grid-template-columns: 70px 1fr auto; gap: 8px; align-items: center; }
+.connect-window .cw-row input { grid-column: span 2; }
+.connect-window .cw-new { display: flex; flex-direction: column; gap: 6px; padding-left: 78px; }
+.connect-window .cw-dest { padding-left: 78px; font-size: var(--text-sm); }
+.connect-window .cw-status { padding: 8px 10px; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.connect-window .cw-status.error { background: color-mix(in srgb, var(--warn) 18%, transparent); }
+.connect-window .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: auto; }

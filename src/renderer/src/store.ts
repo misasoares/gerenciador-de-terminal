@@ -1,3 +1,4 @@
+import type { ConnState, RemoteInfo } from '../../shared/remote'
 import { useSyncExternalStore } from 'react'
 import type { AppState, Layout, MachineDetail, MachineView, RemoveCheck } from '../../shared/types'
 import { errorMessage } from './api'
@@ -30,6 +31,10 @@ export interface UiState {
   machine: MachineView | null
   /** consumidores: só chega com o painel do chip aberto */
   machineDetail: MachineDetail | null
+  /** o primeiro pedido de estado ao daemon falhou: a tela de conexão mostra o motivo */
+  bootError: string | null
+  /** janela remota: o estado mais recente da conexão com a máquina */
+  remoteState: { state: ConnState; info: RemoteInfo } | null
 }
 
 export type Modal =
@@ -41,11 +46,13 @@ export type Modal =
   | { kind: 'palette' }
   | { kind: 'setup' }
   | { kind: 'file-picker'; root: string }
+  /** janela remota: seletor de pasta da máquina para cadastrar projeto */
+  | { kind: 'remote-folder' }
   | { kind: 'workspace-name'; mode: 'create' | 'rename' }
   | { kind: 'conversations'; paths: string[]; title: string; accountId?: string | null; replacePaneId?: string; projectPaths?: string[] }
   | { kind: 'release-notes'; version: string; notes: string }
 
-let state: UiState = { app: null, connected: false, versionMismatch: null, focusedPaneId: null, newSession: null, error: null, sidebarCollapsed: false, flashPaneId: null, modal: null, renamingPaneId: null, missingResume: [], desktopMismatch: false, motion: 'subtle', update: { kind: 'idle' }, updateNotice: null, machine: null, machineDetail: null }
+let state: UiState = { app: null, connected: false, versionMismatch: null, focusedPaneId: null, newSession: null, error: null, sidebarCollapsed: false, flashPaneId: null, modal: null, renamingPaneId: null, missingResume: [], desktopMismatch: false, motion: 'subtle', update: { kind: 'idle' }, updateNotice: null, machine: null, machineDetail: null, bootError: null, remoteState: null }
 const subs = new Set<() => void>()
 
 const subscribe = (cb: () => void) => {

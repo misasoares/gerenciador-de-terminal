@@ -1,3 +1,4 @@
+import type { RemotesFile } from './remote'
 import type { BridgeEvent, ClientRequest } from './protocol'
 import type { UpdateStatus } from './update'
 
@@ -33,6 +34,18 @@ export interface GtApi {
   openPath(p: string): Promise<void>
   openExternal(url: string): Promise<void>
   restartDaemon(): Promise<void>
+  /** derruba a conexão desta janela com o daemon e conecta de novo */
+  reconnect(): Promise<void>
+  /** máquinas remotas: cadastro, conectar e desconectar */
+  remotes: {
+    get(): Promise<RemotesFile>
+    save(r: RemotesFile): Promise<void>
+    /** resolve quando as janelas da conexão abriram; rejeita com o motivo */
+    connect(connId: string): Promise<void>
+    disconnect(connId: string): Promise<void>
+    /** janela remota: reinicia o daemon de lá na versão deste app (faixa de versão) */
+    restartDaemon(): Promise<void>
+  }
   notify(o: { paneId: string; title: string; body: string }): void
   setBadge(text: string): void
   onReveal(cb: (paneId: string) => void): () => void

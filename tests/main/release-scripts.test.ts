@@ -33,3 +33,12 @@ describe('release.sh: guardas antes de mexer em qualquer coisa', () => {
     expect(pkg()).toBe(before)
   })
 })
+
+describe('máquina remota', () => {
+  it('scripts da máquina remota têm sintaxe válida', () => {
+    for (const f of ['preparar-maquina.sh', 'novo-cliente.sh', 'runtime-dev.sh']) {
+      const r = spawnSync('sh', ['-n', path.join(ROOT, 'scripts/remoto', f)], { encoding: 'utf8' })
+      expect({ f, status: r.status, err: r.stderr }).toEqual({ f, status: 0, err: '' })
+    }
+  })
+})

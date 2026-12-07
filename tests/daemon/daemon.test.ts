@@ -16,6 +16,9 @@ import { runWithInput } from '../helpers/run'
 import { projectDirName } from '../../src/daemon/conversations/files'
 import type { ConversationInfo, TeamFeedView } from '../../src/shared/types'
 import { waitFor } from '../helpers/wait'
+import { connectRaw } from '../helpers/raw-client'
+import { PROTOCOL_VERSION } from '../../src/shared/protocol'
+import { APP_VERSION } from '../../src/shared/build'
 
 let daemons: Daemon[] = []
 let repo: TestRepo | null = null
@@ -585,10 +588,26 @@ describe('Daemon', () => {
     await mute.app.waitState(() => (snapB.snapshot + mute.app.output(b.paneId)).includes('claude-mslabs'), 8000)
   }, 20_000)
 
+  it('hello informa a versão do app', async () => {
+    const { o } = await boot()
+    const c = await RpcClient.connect(o.socketPath)
+    await expect(c.request({ t: 'hello', role: 'app', version: PROTOCOL_VERSION })).resolves.toMatchObject({ protocolVersion: PROTOCOL_VERSION, buildId: 'test', appVersion: APP_VERSION })
+    c.close()
+  })
+
+  it('não regrava o gt-hook canônico mais novo', async () => {
+    const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gt-d-')))
+    const canonical = path.join(home, 'user', '.gerenciador-terminal', 'bin', 'gt-hook')
+    fs.mkdirSync(path.dirname(canonical), { recursive: true })
+    fs.writeFileSync(canonical, '#!/bin/sh\n# gt-hook-versao: 9\n', { mode: 0o755 })
+    await boot({}, home)
+    expect(fs.readFileSync(canonical, 'utf8')).toBe('#!/bin/sh\n# gt-hook-versao: 9\n')
+  })
+
   it('hello informa a versão do protocolo e o buildId', async () => {
     const { o } = await boot()
     const c = await RpcClient.connect(o.socketPath)
-    await expect(c.request({ t: 'hello', role: 'app', version: 2 })).resolves.toEqual({ protocolVersion: 2, buildId: 'test' })
+    await expect(c.request({ t: 'hello', role: 'app', version: PROTOCOL_VERSION })).resolves.toMatchObject({ protocolVersion: PROTOCOL_VERSION, buildId: 'test' })
     c.close()
   })
 
@@ -1571,4 +1590,35 @@ describe('monitor da máquina', () => {
     await app.client.request({ t: 'settings.save', settings: { ...s0, machine: { ...s0.machine, swapWarn: 50, swapBad: 80 } } })
     await waitFor(() => (app.machine().at(-1)?.machine.level === 'ok' ? true : null), 3000)
   })
+})
+
+describe('fila de saída da janela', () => {
+  type M = { t: string; id?: number; paneId?: string; data?: string; ok?: boolean; result?: { snapshot?: string; paneId?: string } }
+
+  it('painel calado volta a receber dados depois de pane.resync e de um novo attach', async () => {
+    const { o, app } = await boot({ outbox: { highWater: 4096 } })
+    const raw = await connectRaw(o.socketPath)
+    raw.send({ t: 'hello', role: 'app', version: PROTOCOL_VERSION }, 1)
+    await raw.waitLine((m) => (m as M).t === 'reply' && (m as M).id === 1)
+    raw.send({ t: 'pane.create', cwd: o.userHome, accountId: null, cols: 80, rows: 24 }, 2)
+    const paneId = await raw.waitLine((m) => (m as M).t === 'reply' && (m as M).id === 2 && (m as M).result?.paneId)
+    raw.send({ t: 'pane.attach', paneId }, 3)
+    await raw.waitLine((m) => (m as M).t === 'reply' && (m as M).id === 3)
+    raw.pause()
+
+    await app.client.request({ t: 'pane.attach', paneId })
+    await app.client.request({ t: 'pane.input', paneId, data: 'yes gt-enxurrada | head -c 4000000; echo fim-$((1+1))-enxurrada\r' })
+    // o marcador só existe na saída, não no eco do comando digitado. Com highWater de 4 KB esta conexão
+    // também é calada (um pedaço do PTY já passa do limite), então espera pelo retrato, como a janela faria
+    await waitFor(async () => (await app.client.request<{ snapshot: string }>({ t: 'pane.attach', paneId })).snapshot.includes('fim-2-enxurrada'), 30_000)
+
+    raw.resume()
+    await raw.waitLine((m) => (m as M).t === 'pane.resync' && (m as M).paneId === paneId, 15_000)
+    raw.send({ t: 'pane.attach', paneId }, 4)
+    const snap = await raw.waitLine((m) => (m as M).t === 'reply' && (m as M).id === 4 && (m as M).result?.snapshot, 15_000)
+    expect(snap).toContain('fim-2-enxurrada')
+    raw.send({ t: 'pane.input', paneId, data: 'echo depois\r' })
+    await raw.waitLine((m) => (m as M).t === 'pane.data' && (m as M).paneId === paneId && (m as M).data?.includes('depois'), 15_000)
+    raw.close()
+  }, 60_000)
 })

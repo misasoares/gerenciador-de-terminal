@@ -23,6 +23,7 @@ import { errorMessage } from '../api'
 import { onFileChanged } from '../file-events'
 import { baseName, languageFor, lineSeparator, pickerRoot, relativeTo, resolveRelative, type FileLanguage } from '../file-model'
 import { setUi, useUi } from '../store'
+import { REMOTE } from '../view'
 
 const LANG: Record<FileLanguage, () => Extension> = {
   markdown: () => markdown(),
@@ -257,10 +258,13 @@ function FileView({ paneId, floating }: { paneId: string; floating?: boolean }) 
       {problem === 'cannot-open' ? (
         <div className="pane-dead">
           <div className="pane-dead-title">Não dá para abrir este arquivo aqui</div>
-          <div className="pane-dead-actions">
-            <button onClick={() => void window.gt.openPath(path)}>Abrir no app padrão</button>
-            <button onClick={() => void window.gt.openPath(path.slice(0, path.lastIndexOf('/')) || '/')}>Mostrar no Finder</button>
-          </div>
+          {/* janela remota: o arquivo está na máquina, não no disco do Mac */}
+          {!REMOTE && (
+            <div className="pane-dead-actions">
+              <button onClick={() => void window.gt.openPath(path)}>Abrir no app padrão</button>
+              <button onClick={() => void window.gt.openPath(path.slice(0, path.lastIndexOf('/')) || '/')}>Mostrar no Finder</button>
+            </div>
+          )}
         </div>
       ) : problem === 'missing' ? (
         <div className="pane-dead">

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, shell } from 'electron'
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -11,7 +11,14 @@ import { buildMenu } from './menu'
 import { dockTemplate } from './menu-template'
 import { platformOf, resolveBindings, type Bindings } from '../shared/keybindings'
 import { NotifyKeeper } from './notify-keeper'
-import { WindowManager } from './windows'
+import { loadRenderer, WindowManager } from './windows'
+import { RpcClient } from '../shared/rpc-client'
+import { remoteSupported, type ConnState, type RemoteInfo, type RemotesFile } from '../shared/remote'
+import { connLabel, connPaths, DEV_NAME_RE, findConn, loadRemotes, saveRemotes, type Conn } from './remote/config'
+import { backoffMs, RemoteConnection } from './remote/connection'
+import { openRemote } from './remote/session'
+import { systemSsh } from './remote/ssh'
+import { Contexts, type DaemonContext } from './contexts'
 import { handleMediaProtocol, registerMediaScheme } from './media-protocol'
 import { readWindowBg, readWindowDesktop, writeWindowBg, writeWindowDesktop } from './window-bg'
 import { fitWidth, listBackgrounds, removeBackground, userBgName } from './backgrounds'
@@ -46,13 +53,19 @@ const service = new DaemonLink({
 })
 
 const manager = new WindowManager({
-  socketPath,
-  daemonScript,
+  makeLink: (workspaceId, onEvent) => new DaemonLink({ socketPath, daemonScript, workspaceId, onEvent }),
+  remote: null,
   service,
   quitOnLastClose: platform !== 'mac',
+  otherWindows: () => contexts.remotes().reduce((n, c) => n + c.manager.windows().length, 0),
   quit: () => app.quit(),
   notifications,
 })
+/** um contexto por daemon: o local (sempre) e um por conexão remota aberta */
+const contexts: Contexts = new Contexts({ key: 'local', label: null, service, manager, remote: null, summary: [] })
+/** contexto da janela que mandou o IPC */
+const ctxOf = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): DaemonContext => contexts.ofEvent(e)
+
 /** fundo do último tema: a primeira janela da abertura já nasce na cor certa (sem retângulo escuro no Claro) */
 const windowBgFile = path.join(home, 'window-bg')
 manager.background = readWindowBg(windowBgFile)
@@ -70,7 +83,9 @@ const updater = new Updater({
   apiUrl: process.env.GT_UPDATE_URL ?? 'https://api.github.com/repos/misasoares/gerenciador-de-terminal/releases/latest',
   fetch: (url, init) => fetch(url, init),
   canWrite: () => !!updateTarget && canWriteTarget(updateTarget),
-  onStatus: (s) => manager.broadcast('gt:update', s),
+  onStatus: (s) => {
+    for (const c of contexts.all()) c.manager.broadcast('gt:update', s)
+  },
 })
 /** janela do último clique em "Atualizar": o diálogo de confirmação abre nela */
 let updateClickWin: BrowserWindow | undefined
@@ -139,21 +154,28 @@ async function startupAfterUpdate(version: string): Promise<void> {
   }
 }
 
-function onSummary(list: WorkspaceSummary[], askOnClose: boolean): void {
-  manager.summary = list
-  manager.syncFloats(list)
-  manager.askOnClose = askOnClose
-  app.dock?.setBadge(badgeTotal(list))
-  const key = JSON.stringify(list.map((w) => [w.id, w.name, w.open]))
+function onSummary(list: WorkspaceSummary[], askOnClose: boolean, ctx: DaemonContext = contexts.local): void {
+  ctx.summary = list
+  ctx.manager.summary = list
+  ctx.manager.syncFloats(list)
+  ctx.manager.askOnClose = askOnClose
+  // o badge do Dock soma o local e todas as conexões remotas
+  app.dock?.setBadge(badgeTotal(contexts.all().flatMap((c) => c.summary)))
+  const key = JSON.stringify(contexts.all().map((c) => [c.key, c.summary.map((w) => [w.id, w.name, w.open])]))
   if (key !== menuKey) {
     menuKey = key
     applyMenu()
   }
 }
 
+/** ação de menu para a janela em foco, no contexto dela */
+function sendMenu(action: string): boolean {
+  return contexts.ofWindow(BrowserWindow.getFocusedWindow()).manager.sendMenu(action) || manager.sendMenu(action)
+}
+
 function newWorkspace(): void {
   // o nome é pedido num modal do renderer; sem janela nenhuma, a tela de reabrir tem o "Novo espaço"
-  if (!manager.sendMenu('new-workspace')) manager.openChooser()
+  if (!sendMenu('new-workspace')) manager.openChooser()
 }
 
 function openWorkspace(id: string): void {
@@ -163,15 +185,205 @@ function openWorkspace(id: string): void {
 function applyMenu(): void {
   Menu.setApplicationMenu(
     buildMenu({
-      send: (a) => (a === 'new-workspace' ? newWorkspace() : void manager.sendMenu(a)),
+      send: (a) => (a === 'new-workspace' ? newWorkspace() : void sendMenu(a)),
       quitAll: () => void quitAll(),
       platform,
       bindings,
       workspaces: manager.summary,
       openWorkspace,
+      remoteGroups: contexts.remotes().map((c) => ({ key: c.key, label: c.label ?? c.key, workspaces: c.summary })),
+      openRemoteWorkspace: (key, id) => void contexts.get(key)?.manager.open(id).catch(showOpenError),
+      connectRemote: remoteSupported(process.platform) ? () => connectRemote() : undefined,
+      disconnect: (key) => void disconnectRemote(key),
     }),
   )
   app.dock?.setMenu(Menu.buildFromTemplate(dockTemplate({ workspaces: manager.summary, openWorkspace, newWorkspace })))
+}
+
+// ---- máquinas remotas ----
+
+const remotesFile = path.join(home, 'remotos.json')
+/** espera da versão (sessão trabalhando) de cada conexão aberta */
+const versionWaits = new Map<string, () => void>()
+/** última notícia de cada conexão: a janela de conectar recebe ao abrir */
+const lastRemoteState = new Map<string, { state: ConnState; info: RemoteInfo }>()
+let connectWin: BrowserWindow | null = null
+
+function updateRemotes(fn: (r: RemotesFile) => RemotesFile): void {
+  saveRemotes(remotesFile, fn(loadRemotes(remotesFile)))
+}
+
+/** "Conectar a uma máquina remota…"; com conn, abre já naquela conexão (o erro dela chega por remote.state) */
+function connectRemote(conn?: Conn): void {
+  if (connectWin && !connectWin.isDestroyed()) {
+    connectWin.focus()
+    return
+  }
+  const win = new BrowserWindow({
+    width: 520,
+    height: 440,
+    title: 'Conectar a uma máquina remota',
+    backgroundColor: manager.background,
+    webPreferences: { preload: path.join(__dirname, '../preload/index.js'), sandbox: false },
+  })
+  connectWin = win
+  win.on('page-title-updated', (ev) => ev.preventDefault())
+  win.on('closed', () => {
+    if (connectWin === win) connectWin = null
+  })
+  if (conn) {
+    win.webContents.once('did-finish-load', () => {
+      const last = lastRemoteState.get(conn.id)
+      if (last && !win.isDestroyed()) win.webContents.send('gt:event', { t: 'remote.state', ...last })
+    })
+  }
+  loadRenderer(win, { view: 'connect', ...(conn ? { m: conn.machine.id, c: conn.client.id } : {}) })
+}
+
+/** daemon.shutdown no daemon da máquina e espera o novo (versão deste app) responder */
+async function restartRemoteDaemon(ctx: DaemonContext): Promise<void> {
+  if (!ctx.remote) return
+  const wait = async (ok: () => boolean, ms: number) => {
+    const end = Date.now() + ms
+    while (!ok()) {
+      if (Date.now() > end) throw new Error('o daemon da máquina não voltou')
+      await new Promise((r) => setTimeout(r, 300))
+    }
+  }
+  await ctx.service.shutdownDaemon(true)
+  ctx.remote.invalidate()
+  await wait(() => !ctx.service.connected, 10_000).catch(() => {})
+  // a preparação pode baixar o app da versão nova
+  await wait(() => ctx.service.connected, 10 * 60_000)
+}
+
+/** abre uma conexão remota: mestre ssh, daemon do dev na máquina, janelas dos espaços abertos de lá */
+async function connectRemoteId(id: string): Promise<void> {
+  if (!remoteSupported(process.platform)) throw new Error('conectar a uma máquina remota ainda não funciona no Windows')
+  const existing = contexts.get(id)
+  if (existing) {
+    existing.manager.windows()[0]?.focus()
+    return
+  }
+  const r = loadRemotes(remotesFile)
+  const conn = findConn(r, id)
+  if (!conn) throw new Error('conexão não cadastrada')
+  if (!r.dev) throw new Error('falta o seu apelido')
+  const paths = connPaths(home, id)
+  const connection = new RemoteConnection({ conn, dev: r.dev, version: app.getVersion(), runtime: process.env.GT_REMOTE_RUNTIME ?? null, paths, ssh: systemSsh })
+  const label = connLabel(conn)
+  const info: RemoteInfo = { machine: conn.machine.name, user: conn.client.user, version: app.getVersion() }
+  const linkOpts = {
+    socketPath: paths.sock,
+    daemonScript: '',
+    connect: async () => RpcClient.connect(await connection.ensure()),
+    mode: 'remote' as const,
+    retryDelay: backoffMs,
+    onAttemptFailed: () => connection.invalidate(),
+  }
+  const ctx: DaemonContext = { key: id, label, service: null as unknown as DaemonLink, manager: null as unknown as WindowManager, remote: connection, summary: [] }
+  ctx.service = new DaemonLink({
+    ...linkOpts,
+    onEvent: (e) => {
+      if (e.t === 'usage.alert') showUsageAlert(e.text)
+      else if (e.t === 'state') onSummary(e.state.workspaces, e.state.askOnCloseWindow, ctx)
+    },
+  })
+  ctx.manager = new WindowManager({
+    makeLink: (workspaceId, onEvent) => new DaemonLink({ ...linkOpts, workspaceId, onEvent }),
+    remote: { key: id, label },
+    service: ctx.service,
+    quitOnLastClose: false,
+    quit: () => {},
+    notifications,
+    // fechou a última janela desta conexão: desconecta (as sessões seguem na máquina) e não reabre no próximo início
+    onEmpty: () => void disconnectRemote(id),
+  })
+  ctx.manager.background = manager.background
+  const stopState = connection.onState((state) => {
+    const ev = { t: 'remote.state' as const, state, info }
+    lastRemoteState.set(id, { state, info })
+    ctx.manager.broadcastAll('gt:event', ev)
+    if (connectWin && !connectWin.isDestroyed()) connectWin.webContents.send('gt:event', ev)
+  })
+  contexts.add(ctx)
+  try {
+    const waiting = await openRemote({
+      start: () => ctx.service.start(),
+      versionOk: () => ctx.service.versionOk !== false,
+      versions: () => ({ remote: ctx.service.hello?.appVersion ?? '?', mine: app.getVersion() }),
+      listWorkspaces: () => ctx.service.request<WorkspaceSummary[]>({ t: 'workspace.list' }),
+      restartDaemon: () => restartRemoteDaemon(ctx),
+      openWindow: (ws) => ctx.manager.open(ws),
+      confirmRestart: async (_remote, mine) => {
+        const res = await dialog.showMessageBox({
+          type: 'question',
+          message: `Reiniciar ${conn.client.name} na versão ${mine}?`,
+          detail: 'Nenhuma sessão está trabalhando. As sessões fecham e voltam em Retomar.',
+          buttons: ['Reiniciar', 'Agora não'],
+          defaultId: 0,
+          cancelId: 1,
+        })
+        return res.response === 0
+      },
+      setTimer: (fn, ms) => {
+        const t = setTimeout(fn, ms)
+        return () => clearTimeout(t)
+      },
+    })
+    versionWaits.set(id, waiting.stop)
+  } catch (e) {
+    // a limpeza não pode mandar "desconectado" por cima do erro que a janela de conectar está mostrando
+    stopState()
+    ctx.manager.quitting = true
+    for (const w of ctx.manager.windows()) w.destroy()
+    ctx.manager.detachAll()
+    ctx.service.close()
+    await connection.disconnect().catch(() => {})
+    contexts.remove(id)
+    const st = connection.state
+    throw new Error(st.s === 'error' ? `${st.kind}: ${st.detail}` : String(e instanceof Error ? e.message : e))
+  }
+  updateRemotes((x) => ({ ...x, open: [...new Set([...x.open, id])] }))
+  applyMenu()
+}
+
+/** desconecta uma conexão remota: as janelas dela fecham e as sessões seguem na máquina */
+async function disconnectRemote(key: string): Promise<void> {
+  const c = contexts.get(key)
+  if (!c?.remote) return
+  contexts.remove(key)
+  versionWaits.get(key)?.()
+  versionWaits.delete(key)
+  c.manager.quitting = true
+  for (const w of c.manager.windows()) w.close()
+  c.manager.detachAll()
+  c.service.close()
+  await c.remote.disconnect().catch(() => {})
+  updateRemotes((x) => ({ ...x, open: x.open.filter((o) => o !== key) }))
+  applyMenu()
+}
+
+ipcMain.handle('gt:remotes:get', () => loadRemotes(remotesFile))
+ipcMain.handle('gt:remotes:save', (_e, r: RemotesFile) => {
+  if (r.dev !== null && !DEV_NAME_RE.test(r.dev)) throw new Error('apelido inválido')
+  // o apelido não muda depois de escolhido (é a pasta e o prefixo das branches na máquina)
+  const cur = loadRemotes(remotesFile)
+  saveRemotes(remotesFile, { ...r, dev: cur.dev ?? r.dev, open: cur.open })
+})
+ipcMain.handle('gt:remotes:connect', (_e, id: string) => connectRemoteId(id))
+ipcMain.handle('gt:remotes:disconnect', (_e, id: string) => disconnectRemote(id))
+ipcMain.handle('gt:remotes:restartDaemon', (e) => restartRemoteDaemon(ctxOf(e)))
+
+/** início do app: reabre em segundo plano as conexões que estavam abertas; erro abre a janela de conectar nela */
+function reopenRemotes(): void {
+  if (!remoteSupported(process.platform)) return
+  const r = loadRemotes(remotesFile)
+  for (const id of r.open) {
+    const conn = findConn(r, id)
+    if (!conn) continue
+    void connectRemoteId(id).catch(() => connectRemote(conn))
+  }
 }
 
 function showOpenError(e: unknown): void {
@@ -203,8 +415,8 @@ async function startup(): Promise<void> {
 
 const winOf = (e: Electron.IpcMainInvokeEvent) => BrowserWindow.fromWebContents(e.sender) ?? undefined
 
-ipcMain.handle('gt:request', (e, req: ClientRequest) => manager.linkFor(e).request(req))
-ipcMain.on('gt:send', (e, req: ClientRequest) => manager.linkFor(e).send(req))
+ipcMain.handle('gt:request', (e, req: ClientRequest) => ctxOf(e).manager.linkFor(e).request(req))
+ipcMain.on('gt:send', (e, req: ClientRequest) => ctxOf(e).manager.linkFor(e).send(req))
 ipcMain.handle('gt:pickFolder', async (e) => {
   const w = winOf(e)
   const r = w ? await dialog.showOpenDialog(w, { properties: ['openDirectory'] }) : await dialog.showOpenDialog({ properties: ['openDirectory'] })
@@ -255,15 +467,19 @@ ipcMain.handle('gt:openPath', async (_e, p: string) => {
 ipcMain.handle('gt:openExternal', async (_e, url: string) => {
   if (/^https?:\/\//i.test(url)) await shell.openExternal(url)
 })
-ipcMain.handle('gt:restartDaemon', (e) => manager.linkFor(e).shutdownDaemon(true))
+ipcMain.handle('gt:restartDaemon', (e) => ctxOf(e).manager.linkFor(e).shutdownDaemon(true))
+ipcMain.handle('gt:reconnect', (e) => ctxOf(e).manager.linkFor(e).reconnect())
 ipcMain.on('gt:notify', (e, o: { paneId: string; title: string; body: string }) => {
   if (!Notification.isSupported()) return
   // o painel é do espaço da janela que avisou: o clique reabre essa janela se ela tiver fechado
-  const wsId = manager.entryOf(e)?.id
+  const ctx = ctxOf(e)
+  const wsId = ctx.manager.entryOf(e)?.id
   if (!wsId) return
-  const n = new Notification({ title: o.title, body: o.body, silent: false })
+  // sessão remota: o título leva o nome do cliente
+  const title = ctx.label ? `${ctx.label.split(' · ')[0]} · ${o.title}` : o.title
+  const n = new Notification({ title, body: o.body, silent: false })
   notifications.keep(n)
-  n.on('click', () => void manager.reveal(wsId, o.paneId).catch(showOpenError))
+  n.on('click', () => void ctx.manager.reveal(wsId, o.paneId).catch(showOpenError))
   n.show()
 })
 ipcMain.on('gt:keybindings', (_e, b: Bindings) => {
@@ -277,7 +493,7 @@ ipcMain.handle('gt:openWorkspaces', async (e, ids: string[]) => {
   for (const id of ids) await manager.open(id)
   if (manager.isChooser(e)) manager.closeChooser()
 })
-ipcMain.handle('gt:focusFloat', (_e, paneId: string) => manager.focusFloat(paneId))
+ipcMain.handle('gt:focusFloat', (e, paneId: string) => ctxOf(e).manager.focusFloat(paneId))
 // tema do app: elementos nativos (rolagem, players, pdf, vidro) no mesmo esquema; janelas novas com o fundo do tema
 ipcMain.on('gt:appearance', (_e, o: { scheme: 'light' | 'dark'; follow: boolean; bg: string; desktop: boolean }) => {
   // modo mesa vale para janelas novas; as abertas só mudam ao reabrir
@@ -321,10 +537,11 @@ ipcMain.on('gt:rendererReady', (e) => {
   renderWaiters = []
   for (const f of w) f()
 })
-ipcMain.handle('gt:toWorkspace', (e, cmd: WorkspaceCommand) => manager.toWorkspace(e, cmd))
-ipcMain.handle('gt:revealIn', async (_e, workspaceId: string, paneId: string | null) => {
-  if (paneId) await manager.reveal(workspaceId, paneId)
-  else await manager.open(workspaceId)
+ipcMain.handle('gt:toWorkspace', (e, cmd: WorkspaceCommand) => ctxOf(e).manager.toWorkspace(e, cmd))
+ipcMain.handle('gt:revealIn', async (e, workspaceId: string, paneId: string | null) => {
+  const m = ctxOf(e).manager
+  if (paneId) await m.reveal(workspaceId, paneId)
+  else await m.open(workspaceId)
 })
 ipcMain.handle('gt:createWorkspace', async (e, name: string) => {
   const { id } = await service.request<{ id: string }>({ t: 'workspace.create', name })
@@ -344,15 +561,23 @@ async function quitAll(): Promise<void> {
   const w = BrowserWindow.getFocusedWindow()
   const r = w ? await dialog.showMessageBox(w, opts) : await dialog.showMessageBox(opts)
   if (r.response !== 0) return
-  manager.quitting = true
-  manager.detachAll()
+  // só o daemon local encerra: as sessões das máquinas remotas seguem rodando lá
+  for (const c of contexts.all()) {
+    c.manager.quitting = true
+    c.manager.detachAll()
+  }
   await service.shutdownDaemon(false)
   app.quit()
 }
 
 // ⌘Q / Sair: as janelas fecham sem perguntar e os espaços abertos voltam marcados na próxima vez
 app.on('before-quit', () => {
-  manager.quitting = true
+  for (const c of contexts.all()) c.manager.quitting = true
+})
+
+// os mestres ssh rodam soltos (-f): ao sair, encerra; as conexões abertas reabrem no próximo início
+app.on('will-quit', () => {
+  for (const c of contexts.remotes()) c.remote?.closeMasterSync()
 })
 
 // mídia no painel de arquivo (imagem, vídeo, áudio, pdf): o esquema tem de existir antes do app ficar pronto
@@ -371,6 +596,18 @@ app.whenReady().then(async () => {
     app.quit()
     return
   }
+  reopenRemotes()
+  // volta do repouso: mestre morto → cada janela remota tenta de novo já (o laço refaz mestre, daemon e repasse)
+  powerMonitor.on('resume', () => {
+    for (const c of contexts.remotes()) {
+      void c.remote?.alive().then((ok) => {
+        if (ok) return
+        c.remote?.invalidate()
+        void c.service.reconnect().catch(() => {})
+        c.manager.reconnectAll()
+      })
+    }
+  })
   if (after.kind === 'failed') updater.setFailed(after.to, after.current)
   if (after.kind !== 'none') clearAfterUpdate(updatesDir)
   // só o app empacotado se atualiza (no dev o "bundle" seria o Electron do node_modules)
@@ -380,7 +617,7 @@ app.whenReady().then(async () => {
   }
   // mac: clique no Dock sem janelas → tela de reabrir (ou direto, com 1 espaço)
   app.on('activate', () => {
-    if (manager.windows().length === 0) void startup().catch(showOpenError)
+    if (contexts.all().every((c) => c.manager.windows().length === 0)) void startup().catch(showOpenError)
   })
 })
 

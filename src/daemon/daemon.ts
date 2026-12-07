@@ -7,15 +7,17 @@ import { PROTOCOL_VERSION, type ClientRequest } from '../shared/protocol'
 import { DEFAULT_FLOAT, type AgentKind, type AppState, type ConflictReport, type LayoutNode, type ResumeEntry, type Workspace } from '../shared/types'
 import { analyzeConflicts } from './conflicts'
 import { normalizeSettings } from '../shared/settings'
-import { BUILD_ID } from '../shared/build'
+import { APP_VERSION, BUILD_ID } from '../shared/build'
 import { buildCommand, suggestAccount, validateAccounts } from './accounts'
 import type { McpServerSpec } from './agent-profiles'
 import { GitMonitor } from './git/monitor'
-import { checkTargets, CLAUDE_HOOK_EVENTS, CODEX_HOOK_EVENTS, hookCommand, hookScriptName, hookTargets, installHooks, writeHookScript } from './hooks'
+import { checkTargets, CLAUDE_HOOK_EVENTS, CODEX_HOOK_EVENTS, hookCommand, hookScriptName, hookTargets, installHooks, shouldWriteHookScript, writeHookScript } from './hooks'
 import { PaneManager, buildPaneEnv, type PaneRecord } from './panes'
 import { loadPersisted, savePersisted, type Persisted } from './persist'
 import { ProjectRegistry } from './projects'
 import { startServer, type Conn, type RpcServer } from './server'
+import { listDirs } from './dirs'
+import type { OutboxOptions } from './outbox'
 import { checkRemove, removeWorktree } from './worktree-remove'
 import { uniqueName } from './workspaces'
 import { checkModel, checkName, hirePreamble, insertBeside, pickAccount, statusName, uniqueDash } from './hire'
@@ -48,6 +50,8 @@ const PANE_OF_PID_TTL_MS = 10_000
 
 export interface DaemonOptions {
   home: string
+  /** limites da fila de saída por conexão (só os testes mudam) */
+  outbox?: Pick<OutboxOptions, 'highWater' | 'stallMs' | 'checkMs'>
   socketPath: string
   stateFile: string
   hookScriptPath: string
@@ -203,7 +207,9 @@ export class Daemon {
 
   private async init(): Promise<void> {
     writeHookScript(this.o.hookScriptPath)
-    if (this.canonicalHookScript !== this.o.hookScriptPath) writeHookScript(this.canonicalHookScript)
+    // o canônico é de todos os daemons do usuário (app de desktop, daemons remotos de cada dev, versões diferentes):
+    // só regrava se faltar ou for mais antigo, para um daemon velho não trocar o script de um mais novo
+    if (this.canonicalHookScript !== this.o.hookScriptPath && shouldWriteHookScript(readOrNull(this.canonicalHookScript))) writeHookScript(this.canonicalHookScript)
     // config do MCP regravada a cada início: no AppImage o caminho de montagem muda
     fs.mkdirSync(this.o.home, { recursive: true })
     fs.writeFileSync(
@@ -333,7 +339,10 @@ export class Daemon {
     })
     this.deliveryTimer = setInterval(() => this.tickDelivery(), 1000)
     this.hookWarnings = this.checkHookTargets()
-    this.server = await startServer(this.o.socketPath, (req, conn) => this.handle(req, conn))
+    this.server = await startServer(this.o.socketPath, (req, conn) => this.handle(req, conn), {
+      outbox: this.o.outbox,
+      freshState: (c) => (c.role === 'app' ? { t: 'state', state: this.buildState(c.workspaceId) } : null),
+    })
     // sem leitor (testes que não injetam um): nunca há leitura, e o gate segue com aviso
     if (this.o.machineMem) this.machine.start()
     this.refreshLogins()
@@ -1002,7 +1011,7 @@ export class Daemon {
           const machine = this.machine.view()
           if (machine) setImmediate(() => conn.send({ t: 'machine', machine }))
         }
-        return { protocolVersion: PROTOCOL_VERSION, buildId: BUILD_ID }
+        return { protocolVersion: PROTOCOL_VERSION, buildId: BUILD_ID, appVersion: APP_VERSION }
       case 'state.get':
         return this.buildState(conn.workspaceId)
       case 'hook':
@@ -1044,11 +1053,14 @@ export class Daemon {
       }
       case 'pane.attach': {
         if (req.cols && req.rows) this.panes.resize(req.paneId, req.cols, req.rows)
+        // síncrono e nesta ordem: o retrato cobre tudo o que foi pulado enquanto o painel estava calado
+        conn.unmute(req.paneId)
         const snapshot = this.panes.host.serialize(req.paneId)
         conn.subscriptions.set(req.paneId, req.seq ?? 0)
         return { snapshot }
       }
       case 'pane.detach':
+        conn.unmute(req.paneId)
         conn.subscriptions.delete(req.paneId)
         return null
       case 'pane.input':
@@ -1134,6 +1146,8 @@ export class Daemon {
         return writeFile(req.path, req.content, req.expectedMtimeMs)
       case 'file.list':
         return listFiles(req.root)
+      case 'dir.list':
+        return listDirs(req.path, this.o.userHome)
       case 'file.exists':
         return existing(req.cwd, req.paths, req.bases ?? [])
       case 'file.watch':
@@ -1334,3 +1348,10 @@ function removeLeafFrom(n: LayoutNode, id: string): LayoutNode | null {
 }
 
 export const defaultShell = (): string => paneShell().shell
+function readOrNull(file: string): string | null {
+  try {
+    return fs.readFileSync(file, 'utf8')
+  } catch {
+    return null
+  }
+}

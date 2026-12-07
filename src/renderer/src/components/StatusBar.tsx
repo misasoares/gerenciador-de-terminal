@@ -6,6 +6,7 @@ import { setUi, showError, useUi } from '../store'
 import { usageChips } from '../usage-model'
 import { liveMissing } from '../conversations-model'
 import { MachineChip } from './MachineChip'
+import { REMOTE } from '../view'
 
 /** 2l: avisos não intrusivos na barra de status inferior */
 export function StatusBar() {
@@ -92,7 +93,7 @@ export function StatusBar() {
           </button>
         </span>
       )}
-      {vm && !dismissed.vm && (
+      {vm && !dismissed.vm && !REMOTE && (
         <span className="st-item">
           ⓘ daemon {vm.daemon} · app {vm.app}{' '}
           <button className="st-btn" onClick={() => void restartDaemonFlow()}>

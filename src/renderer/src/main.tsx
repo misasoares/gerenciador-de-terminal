@@ -6,7 +6,8 @@ import { dockBadge, noticesFor, throttleNotices } from './attention'
 import { panesToAutoClose } from './focus'
 import { headerView } from './header'
 import { leaves } from './layout'
-import { getUi, setLayoutOwner, setUi, showError } from './store'
+import { getUi, setLayoutOwner, setUi } from './store'
+import { errorMessage } from './api'
 import { startFocusSync } from './focus-sync'
 import { syncKeybindings } from './shortcuts'
 import { terminals } from './terminals'
@@ -19,6 +20,7 @@ import { FLOAT_PANE, UPDATED_TO } from './view'
 import { resumeAll } from './flows'
 import { updatedNotice } from './update-model'
 import { applyAppearance, initAppearance } from './appearance'
+import { ConnectWindow } from './components/ConnectWindow'
 import { trackPointer } from './pointer'
 import { showIsland } from './island-queue'
 import './styles.css'
@@ -103,15 +105,22 @@ function bootWorkspace(): void {
       case 'pane.data':
         terminals.onData(e.paneId, e.data, e.seq)
         break
+      case 'pane.resync':
+        terminals.resync(e.paneId)
+        break
       case 'disconnected':
         setUi({ connected: false })
         break
       case 'reconnected':
-        setUi({ connected: true })
+        // daemon reiniciado (versão nova): o aviso antigo sai; se ainda valer, o hello manda de novo em seguida
+        setUi({ connected: true, versionMismatch: null })
         terminals.reattachAll()
         break
       case 'version-mismatch':
         setUi({ versionMismatch: { daemon: e.daemon, app: e.app } })
+        break
+      case 'remote.state':
+        setUi({ remoteState: { state: e.state, info: e.info } })
         break
       case 'file.changed':
         emitFileChanged(e.path, e.mtimeMs)
@@ -150,7 +159,8 @@ function bootWorkspace(): void {
         void resumeAll().then((n) => setUi({ updateNotice: updatedNotice(v, n) }))
       }
     })
-    .catch(showError)
+    // o app ainda não montou: um erro comum não apareceria; a tela de conexão mostra o motivo
+    .catch((e) => setUi({ bootError: errorMessage(e) }))
 }
 
 /** janela flutuante: um painel só; não grava layout nem dispara notificações/badge (a janela do espaço cuida) */
@@ -169,12 +179,18 @@ function bootFloat(paneId: string): void {
       case 'pane.data':
         terminals.onData(e.paneId, e.data, e.seq)
         break
+      case 'pane.resync':
+        terminals.resync(e.paneId)
+        break
       case 'disconnected':
         setUi({ connected: false })
         break
       case 'reconnected':
         setUi({ connected: true })
         terminals.reattachAll()
+        break
+      case 'remote.state':
+        setUi({ remoteState: { state: e.state, info: e.info } })
         break
       case 'file.changed':
         emitFileChanged(e.path, e.mtimeMs)
@@ -192,11 +208,14 @@ function bootFloat(paneId: string): void {
       setUi((s) => ({ app: s.app ?? app, connected: true }))
       applyAppearance(getUi().app?.settings ?? app.settings)
     })
-    .catch(showError)
+    // o app ainda não montou: um erro comum não apareceria; a tela de conexão mostra o motivo
+    .catch((e) => setUi({ bootError: errorMessage(e) }))
 }
 
 if (view === 'reopen') {
   createRoot(document.getElementById('root')!).render(<ReopenWorkspaces />)
+} else if (view === 'connect') {
+  createRoot(document.getElementById('root')!).render(<ConnectWindow />)
 } else if (FLOAT_PANE) {
   bootFloat(FLOAT_PANE)
   createRoot(document.getElementById('root')!).render(<FloatView paneId={FLOAT_PANE} />)
