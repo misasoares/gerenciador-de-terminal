@@ -59,6 +59,9 @@ export interface RemotesFile {
 }
 
 /** só minúsculas, números e hífen; começa com letra ou número; até 32 */
+/** Windows ainda não conecta: o ssh de lá não tem conexão mestre (-M/-S) nem repasse de socket Unix */
+export const remoteSupported = (platform: NodeJS.Platform): boolean => platform !== 'win32'
+
 export const DEV_NAME_RE = /^[a-z0-9][a-z0-9-]{0,31}$/
 
 /**

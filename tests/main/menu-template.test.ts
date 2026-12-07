@@ -83,4 +83,9 @@ describe('menuTemplate', () => {
     ;(byLabel('Desconectar').click as () => void)()
     expect(calls).toEqual(['conectar', 'abrir abcd1234 principal', 'desconectar abcd1234'])
   })
+
+  it('menu Janela: sem connectRemote (Windows) não oferece conectar a uma máquina remota', () => {
+    const m = flat(menuTemplate({ send: () => {}, quitAll: () => {}, platform: 'linux', bindings: resolveBindings('linux', {}), workspaces: [] }))
+    expect(m.some((i) => i.label === 'Conectar a uma máquina remota…')).toBe(false)
+  })
 })

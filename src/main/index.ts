@@ -13,7 +13,7 @@ import { platformOf, resolveBindings, type Bindings } from '../shared/keybinding
 import { NotifyKeeper } from './notify-keeper'
 import { loadRenderer, WindowManager } from './windows'
 import { RpcClient } from '../shared/rpc-client'
-import type { ConnState, RemoteInfo, RemotesFile } from '../shared/remote'
+import { remoteSupported, type ConnState, type RemoteInfo, type RemotesFile } from '../shared/remote'
 import { connLabel, connPaths, DEV_NAME_RE, findConn, loadRemotes, saveRemotes, type Conn } from './remote/config'
 import { backoffMs, RemoteConnection } from './remote/connection'
 import { openRemote } from './remote/session'
@@ -193,7 +193,7 @@ function applyMenu(): void {
       openWorkspace,
       remoteGroups: contexts.remotes().map((c) => ({ key: c.key, label: c.label ?? c.key, workspaces: c.summary })),
       openRemoteWorkspace: (key, id) => void contexts.get(key)?.manager.open(id).catch(showOpenError),
-      connectRemote: () => connectRemote(),
+      connectRemote: remoteSupported(process.platform) ? () => connectRemote() : undefined,
       disconnect: (key) => void disconnectRemote(key),
     }),
   )
@@ -259,6 +259,7 @@ async function restartRemoteDaemon(ctx: DaemonContext): Promise<void> {
 
 /** abre uma conexão remota: mestre ssh, daemon do dev na máquina, janelas dos espaços abertos de lá */
 async function connectRemoteId(id: string): Promise<void> {
+  if (!remoteSupported(process.platform)) throw new Error('conectar a uma máquina remota ainda não funciona no Windows')
   const existing = contexts.get(id)
   if (existing) {
     existing.manager.windows()[0]?.focus()
@@ -376,6 +377,7 @@ ipcMain.handle('gt:remotes:restartDaemon', (e) => restartRemoteDaemon(ctxOf(e)))
 
 /** início do app: reabre em segundo plano as conexões que estavam abertas; erro abre a janela de conectar nela */
 function reopenRemotes(): void {
+  if (!remoteSupported(process.platform)) return
   const r = loadRemotes(remotesFile)
   for (const id of r.open) {
     const conn = findConn(r, id)
