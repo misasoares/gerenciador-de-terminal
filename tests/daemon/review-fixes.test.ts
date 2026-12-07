@@ -41,7 +41,7 @@ describe('I2: ambiente herdado de uma sessão do Claude', () => {
       PATH: '/bin', HOME: '/h', CLAUDE_EFFORT: 'medium', CLAUDE_PID: '1', AI_AGENT: 'claude-code_x', GIT_EDITOR: 'true', PAGER: 'cat', NO_COLOR: '1',
       NODE_OPTIONS: '--x', ELECTRON_RENDERER_URL: 'u', VSCODE_PID: '2', npm_lifecycle_event: 'dev',
     })
-    const win = process.platform === 'win32' ? ['CHERE_INVOKING', 'MSYSTEM'] : []
+    const win = process.platform === 'win32' ? ['CHERE_INVOKING', 'MSYSTEM', 'PROMPT_COMMAND'] : []
     expect(Object.keys(env).sort()).toEqual([...win, 'COLORTERM', 'HOME', 'LANG', 'PATH', 'TERM', 'TERM_PROGRAM'].sort())
   })
 })

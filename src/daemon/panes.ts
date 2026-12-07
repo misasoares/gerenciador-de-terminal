@@ -10,6 +10,7 @@ import { PtyHost } from './pty-host'
 import { markSeen, reduceSession } from './session'
 import { EMPTY_INFERENCE, nextInference, worktreeOf, writtenPaths, type InferenceState } from './agent-worktree'
 import { createTitleReader } from './title'
+import { osc7ToWinPath, withOsc7 } from './platform/shell'
 import type { Hibernation } from './hibernator'
 
 export interface PaneRecord {
@@ -105,6 +106,8 @@ export function buildPaneEnv(base: Record<string, string | undefined>): Record<s
     env.CHERE_INVOKING = '1'
     // o que o lançador <Git>\bin\bash.exe definiria: PATH com /mingw64/bin (git, etc.)
     if (!env.MSYSTEM) env.MSYSTEM = 'MINGW64'
+    // o daemon não lê a pasta de outro processo no Windows: o bash avisa a cada prompt (OSC 7)
+    env.PROMPT_COMMAND = withOsc7(env.PROMPT_COMMAND)
   }
   return env
 }
@@ -141,7 +144,20 @@ export class PaneManager {
         d.onExit?.(id)
         d.onChange()
       },
+      cwd: (id, uri) => void this.onShellCwd(id, uri),
     })
+  }
+
+  /** pasta avisada pelo shell (OSC 7): no Windows substitui o lsof do poll; com agente rodando valem os hooks */
+  private async onShellCwd(id: string, uri: string): Promise<void> {
+    if (process.platform !== 'win32') return
+    const rec = this.recs.get(id)
+    const cwd = osc7ToWinPath(uri, this.d.shell, os.tmpdir())
+    if (!rec || !rec.alive || rec.claude || !cwd || cwd === rec.cwd) return
+    rec.cwd = cwd
+    this.resetInference(rec)
+    await this.relocate(rec)
+    this.d.onChange()
   }
 
   records(): PaneRecord[] {

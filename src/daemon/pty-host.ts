@@ -15,6 +15,8 @@ export interface SpawnOptions {
 export interface PtyHostEvents {
   data(id: string, data: string): void
   exit(id: string, code: number): void
+  /** OSC 7 do shell (pasta atual, file://host/caminho) */
+  cwd?(id: string, uri: string): void
 }
 
 interface Entry {
@@ -37,6 +39,11 @@ export class PtyHost {
     const ser = new SerializeAddon()
     term.loadAddon(ser)
     this.entries.set(o.id, { proc, term, ser })
+    // o parser do espelho junta a sequência mesmo quando ela chega partida entre dois pedaços de saída
+    term.parser.registerOscHandler(7, (uri) => {
+      this.events.cwd?.(o.id, uri)
+      return true
+    })
 
     // só repassa depois que o espelho processou: serialize() == tudo que já foi emitido
     proc.onData((data) => term.write(data, () => this.events.data(o.id, data)))
