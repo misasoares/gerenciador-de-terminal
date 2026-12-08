@@ -21,7 +21,7 @@ A release tem duas etapas, em duas máquinas:
 1. **No Mac:** `npm run release -- <v>` publica Mac + Linux (o build do Mac só sai num Mac).
 2. **No Windows, logo depois:** `git pull && git checkout v<v>` e `npm run release:win -- <v>` (`scripts/release-win.ps1`). Gera o instalador NSIS na mesma tag, sobe `gerenciador-de-terminal-<v>-win-x64-setup.exe` e regrava o `SHA256SUMS` com a linha dele. Precisa do `gh` com login (`winget install GitHub.cli`). Enquanto essa etapa não roda, os apps do Windows não veem nada (a release ainda não tem o arquivo deles).
 - No Windows, o app instalado espera fechar (app + daemon), roda o setup com `--updated /S /D=<pasta>` e reabre (`resources/update-helper.ps1`). Não há volta para a versão anterior: se o instalador falhar, a versão antiga continua e reabre.
-- Instalações do Windows anteriores à 0.8.3 não têm o atualizador: o usuário instala a 0.8.3 à mão uma vez.
+- Instalações do Windows anteriores à 0.9.0 não têm o atualizador: o usuário instala a 0.9.0 à mão uma vez.
 
 Antes de rodar, confira (o script também barra os 4 primeiros):
 1. Branch `main`, árvore limpa — arquivos não rastreados também contam (`promo-videos/`, `CLAUDE.md`): commit ou `.gitignore` antes.

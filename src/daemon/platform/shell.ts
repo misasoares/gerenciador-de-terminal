@@ -87,4 +87,4 @@ export function osc7ToWinPath(uri: string, bash: string, tmp: string): string | 
   return path.win32.join(root, p)
 }
 
-export const isPosixShell =(shell: string): boolean => !/powershell|pwsh|cmd\.exe$/i.test(shell)
+export const isPosixShell = (shell: string): boolean => !/powershell|pwsh|cmd\.exe$/i.test(shell)
