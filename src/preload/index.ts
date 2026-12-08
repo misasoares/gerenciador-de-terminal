@@ -29,6 +29,8 @@ const api: GtApi = {
     connect: (id) => ipcRenderer.invoke('gt:remotes:connect', id),
     disconnect: (id) => ipcRenderer.invoke('gt:remotes:disconnect', id),
     restartDaemon: () => ipcRenderer.invoke('gt:remotes:restartDaemon'),
+    paste: () => ipcRenderer.invoke('gt:remotes:paste'),
+    upload: (localPaths) => ipcRenderer.invoke('gt:remotes:upload', localPaths),
   },
   notify: (o) => ipcRenderer.send('gt:notify', o),
   setBadge: (text: string) => ipcRenderer.send('gt:setBadge', text),

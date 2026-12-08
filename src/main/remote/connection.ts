@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import { sshDest, type Conn } from './config'
 import { parsePrepareReply, PREPARE_SCRIPT, prepareCommand } from './prepare'
+import { UPLOAD_MAX_BYTES, uploadCommand, uploadName } from './upload'
 import { classifySshError, controlArgs, forwardArgs, masterArgs, runArgs, type SshRunner } from './ssh'
 import type { ConnErrorKind, ConnState } from '../../shared/remote'
 
@@ -16,6 +17,9 @@ const NO_RETRY = new Set<ConnErrorKind>(['auth', 'hostkey-changed', 'arch', 'lib
 
 /** a preparação pode baixar e extrair o app (~130 MB) */
 const PREPARE_TIMEOUT_MS = 10 * 60_000
+
+/** 50 MB numa conexão lenta */
+const UPLOAD_TIMEOUT_MS = 5 * 60_000
 
 export class RemoteError extends Error {
   constructor(
@@ -86,6 +90,17 @@ export class RemoteConnection {
       // já tinha caído
     }
     fs.rmSync(this.o.paths.sock, { force: true })
+  }
+
+  /** envia bytes para a pasta de envios do dev na máquina, pelo mestre; devolve o caminho absoluto de lá */
+  async upload(bytes: Buffer, originalName: string, now = new Date()): Promise<string> {
+    if (bytes.length > UPLOAD_MAX_BYTES) throw new Error(`${originalName}: arquivo maior que 50 MB`)
+    await this.ensure()
+    const cmd = uploadCommand(this.o.dev, uploadName(originalName, now))
+    const r = await this.o.ssh.exec(runArgs(this.target, this.o.paths.ctl, cmd), { stdin: bytes, timeoutMs: UPLOAD_TIMEOUT_MS })
+    const dest = lastLine(r.stdout)
+    if (r.code !== 0 || !dest.startsWith('/')) throw new Error(`não consegui enviar ${originalName}: ${lastLine(r.stderr) || 'a máquina não respondeu'}`)
+    return dest
   }
 
   private get target() {

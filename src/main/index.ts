@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, shell } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, shell } from 'electron'
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -16,6 +16,7 @@ import { RpcClient } from '../shared/rpc-client'
 import { remoteSupported, type ConnState, type RemoteInfo, type RemotesFile } from '../shared/remote'
 import { connLabel, connPaths, DEV_NAME_RE, findConn, loadRemotes, saveRemotes, type Conn } from './remote/config'
 import { backoffMs, RemoteConnection } from './remote/connection'
+import { pastePlan, UPLOAD_MAX_BYTES } from './remote/upload'
 import { openRemote } from './remote/session'
 import { systemSsh } from './remote/ssh'
 import { Contexts, type DaemonContext } from './contexts'
@@ -374,6 +375,47 @@ ipcMain.handle('gt:remotes:save', (_e, r: RemotesFile) => {
 ipcMain.handle('gt:remotes:connect', (_e, id: string) => connectRemoteId(id))
 ipcMain.handle('gt:remotes:disconnect', (_e, id: string) => disconnectRemote(id))
 ipcMain.handle('gt:remotes:restartDaemon', (e) => restartRemoteDaemon(ctxOf(e)))
+
+/** envia um arquivo do Mac para a máquina da janela; pasta e arquivo grande são recusados antes de ler */
+async function uploadLocalFile(remote: RemoteConnection, p: string): Promise<string> {
+  const st = await fs.promises.stat(p)
+  if (st.isDirectory()) throw new Error(`${path.basename(p)}: pastas não são enviadas, só arquivos`)
+  if (st.size > UPLOAD_MAX_BYTES) throw new Error(`${path.basename(p)}: arquivo maior que 50 MB`)
+  return remote.upload(await fs.promises.readFile(p), path.basename(p))
+}
+
+/** um de cada vez: cada envio é uma sessão no mestre (o sshd limita ~10) e nomes iguais não colidem no mesmo milissegundo */
+async function uploadAll(remote: RemoteConnection, paths: string[]): Promise<string[]> {
+  const out: string[] = []
+  for (const p of paths) out.push(await uploadLocalFile(remote, p))
+  return out
+}
+
+ipcMain.handle('gt:remotes:paste', async (e) => {
+  const remote = ctxOf(e).remote
+  if (!remote) return { kind: 'text' }
+  // Electron 44: só a API assíncrona; arquivo copiado no Finder chega como text/uri-list, print como image/png
+  let uris: Blob | null, png: Blob | null, text: Blob | null
+  try {
+    const items = await clipboard.read()
+    const blob = async (type: string): Promise<Blob | null> => {
+      const it = items.find((i) => i.types.includes(type))
+      return it ? ((await it.getType(type)) as Blob) : null
+    }
+    ;[uris, png, text] = await Promise.all([blob('text/uri-list'), blob('image/png'), blob('text/plain')])
+  } catch {
+    return { kind: 'text' } // leitura falhou: o colar de texto de sempre
+  }
+  const plan = pastePlan({ fileUrls: uris ? (await uris.text()).split(/\r?\n/) : [], hasImage: png !== null, text: text ? await text.text() : '' })
+  if (plan.kind === 'files') return { kind: 'paths', paths: await uploadAll(remote, plan.paths) }
+  if (plan.kind === 'image' && png) return { kind: 'paths', paths: [await remote.upload(Buffer.from(await png.arrayBuffer()), 'imagem.png')] }
+  return { kind: 'text' }
+})
+ipcMain.handle('gt:remotes:upload', async (e, localPaths: string[]) => {
+  const remote = ctxOf(e).remote
+  if (!remote) throw new Error('esta janela não é de uma máquina remota')
+  return uploadAll(remote, localPaths)
+})
 
 /** início do app: reabre em segundo plano as conexões que estavam abertas; erro abre a janela de conectar nela */
 function reopenRemotes(): void {

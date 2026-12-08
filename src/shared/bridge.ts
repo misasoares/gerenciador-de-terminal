@@ -45,6 +45,13 @@ export interface GtApi {
     disconnect(connId: string): Promise<void>
     /** janela remota: reinicia o daemon de lá na versão deste app (faixa de versão) */
     restartDaemon(): Promise<void>
+    /**
+     * janela remota: colar. Arquivo copiado ou imagem sem texto → envia para a máquina e devolve os caminhos de lá;
+     * 'text' = colar de texto de sempre
+     */
+    paste(): Promise<{ kind: 'paths'; paths: string[] } | { kind: 'text' }>
+    /** janela remota: envia estes arquivos do Mac para a máquina (arrastar) e devolve os caminhos de lá */
+    upload(localPaths: string[]): Promise<string[]>
   }
   notify(o: { paneId: string; title: string; body: string }): void
   setBadge(text: string): void

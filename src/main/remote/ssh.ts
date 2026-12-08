@@ -56,7 +56,7 @@ export interface SshResult {
 }
 
 export interface SshRunner {
-  exec(args: string[], o?: { stdin?: string; timeoutMs?: number }): Promise<SshResult>
+  exec(args: string[], o?: { stdin?: string | Buffer; timeoutMs?: number }): Promise<SshResult>
 }
 
 /** quanto esperar a saída terminar depois que o processo saiu (um filho do -f pode segurá-la aberta) */

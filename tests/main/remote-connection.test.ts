@@ -15,11 +15,11 @@ afterEach(() => {
   for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true })
 })
 
-type Rule = (args: string[], o?: { stdin?: string }) => Partial<SshResult> | Promise<Partial<SshResult>>
+type Rule = (args: string[], o?: { stdin?: string | Buffer }) => Partial<SshResult> | Promise<Partial<SshResult>>
 
 /** ssh falso: registra cada chamada; o mestre "sobe" ao ser chamado e o -O check responde conforme ele */
 function fake(over: { master?: Rule; prepare?: Rule; forward?: Rule } = {}) {
-  const calls: { kind: string; args: string[]; stdin?: string }[] = []
+  const calls: { kind: string; args: string[]; stdin?: string | Buffer }[] = []
   let masterUp = false
   const kindOf = (a: string[]) => (a.includes('-M') ? 'master' : a.includes('check') ? 'check' : a.includes('exit') ? 'exit' : a.includes('forward') ? 'forward' : 'run')
   const ssh: SshRunner = {

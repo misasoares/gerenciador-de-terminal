@@ -5,10 +5,11 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import { fileLinkProvider } from './file-link-provider'
 import '@xterm/xterm/css/xterm.css'
 import { decideKey, SHIFT_ENTER_SEQUENCE } from './keys'
-import { setUi } from './store'
+import { getUi, setUi, showError } from './store'
 import { DEFAULT_SETTINGS, type TerminalSettings, type ThemeId } from '../../shared/settings'
 import { THEMES } from './themes'
-import { GLASS } from './view'
+import { GLASS, REMOTE } from './view'
+import { isCtrlV, pathsToType } from './paste-model'
 import { acceptData } from './seq'
 import { PendingFocus } from './pending-focus'
 
@@ -136,8 +137,16 @@ class TerminalRegistry {
     term.attachCustomKeyEventHandler((ev) => {
       const d = decideKey(ev)
       if (d === 'send-shift-enter') window.gt.send({ t: 'pane.input', paneId, data: SHIFT_ENTER_SEQUENCE })
+      // janela remota: o Claude de lá leria a área de transferência da máquina, não a do Mac
+      if (REMOTE && d === 'xterm' && isCtrlV(ev)) {
+        // sem isso o Chromium do Linux também cola pelo evento nativo: dois envios
+        ev.preventDefault()
+        if (ev.type === 'keydown') void remotePaste(term, paneId, () => window.gt.send({ t: 'pane.input', paneId, data: '\x16' }))
+        return false
+      }
       return d === 'xterm'
     })
+    if (REMOTE) wireRemoteTransfer(term, el, paneId)
     term.onData((data) => window.gt.send({ t: 'pane.input', paneId, data }))
     term.textarea?.addEventListener('focus', () => {
       setUi({ focusedPaneId: paneId })
@@ -175,3 +184,62 @@ class TerminalRegistry {
 }
 
 export const terminals = new TerminalRegistry()
+
+/** "enviando…" no cabeçalho só se demorar: o colar de texto responde em milissegundos e não pisca */
+function markUploading(paneId: string): () => void {
+  const t = setTimeout(() => setUi({ uploadingPanes: [...getUi().uploadingPanes, paneId] }), 200)
+  return () => {
+    clearTimeout(t)
+    setUi({ uploadingPanes: getUi().uploadingPanes.filter((p) => p !== paneId) })
+  }
+}
+
+/** colar na janela remota: arquivo ou imagem vão para a máquina e o caminho de lá é colado; texto segue onText */
+async function remotePaste(term: Terminal, paneId: string, onText: () => void): Promise<void> {
+  const done = markUploading(paneId)
+  try {
+    const r = await window.gt.remotes.paste()
+    if (r.kind === 'paths') term.paste(pathsToType(r.paths))
+    else onText()
+  } catch (e) {
+    showError(e)
+  } finally {
+    done()
+  }
+}
+
+/** janela remota: colar nativo (⌘V, Ctrl+Shift+V) e arquivos soltos sobre o terminal passam pelo envio à máquina */
+function wireRemoteTransfer(term: Terminal, el: HTMLElement, paneId: string): void {
+  // captura: chega antes do colar do xterm (na textarea, dentro de el)
+  el.addEventListener(
+    'paste',
+    (ev) => {
+      ev.preventDefault()
+      ev.stopPropagation()
+      const text = ev.clipboardData?.getData('text/plain') ?? ''
+      void remotePaste(term, paneId, () => {
+        if (text) term.paste(text)
+      })
+    },
+    true,
+  )
+  el.addEventListener('dragover', (ev) => {
+    if (ev.dataTransfer?.types.includes('Files')) ev.preventDefault()
+  })
+  el.addEventListener('drop', (ev) => {
+    const files = [...(ev.dataTransfer?.files ?? [])]
+    if (files.length === 0) return
+    ev.preventDefault()
+    ev.stopPropagation()
+    const paths = files.map((f) => window.gt.pathForFile(f)).filter(Boolean)
+    const done = markUploading(paneId)
+    window.gt.remotes
+      .upload(paths)
+      .then((remote) => {
+        term.paste(pathsToType(remote))
+        term.focus()
+      })
+      .catch(showError)
+      .finally(done)
+  })
+}
