@@ -228,7 +228,7 @@ export class WindowManager {
       return
     }
     const win = new BrowserWindow({
-      width: 480,
+      width: 600,
       height: 420,
       resizable: false,
       backgroundColor: this.background,

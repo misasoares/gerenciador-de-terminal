@@ -54,6 +54,11 @@ export interface Conn {
   client: RemoteClient
 }
 
+/** todas as conexões cadastradas (uma por cliente de cada máquina), na ordem do cadastro */
+export function allConns(r: RemotesFile): Conn[] {
+  return r.machines.flatMap((machine) => machine.clients.map((client) => ({ id: connId(machine.id, client.id), machine, client })))
+}
+
 export function findConn(r: RemotesFile, id: string): Conn | null {
   for (const machine of r.machines) for (const client of machine.clients) if (connId(machine.id, client.id) === id) return { id, machine, client }
   return null

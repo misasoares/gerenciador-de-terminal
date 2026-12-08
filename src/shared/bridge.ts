@@ -49,6 +49,10 @@ export interface GtApi {
      * janela remota: colar. Arquivo copiado ou imagem sem texto → envia para a máquina e devolve os caminhos de lá;
      * 'text' = colar de texto de sempre
      */
+    /** tela de reabrir: as conexões cadastradas ([] no Windows); open = estava aberta ao sair */
+    list(): Promise<{ id: string; label: string; open: boolean }[]>
+    /** abre a janela de conectar (cadastro de máquina e cliente) */
+    openConnect(): Promise<void>
     paste(): Promise<{ kind: 'paths'; paths: string[] } | { kind: 'text' }>
     /** janela remota: envia estes arquivos do Mac para a máquina (arrastar) e devolve os caminhos de lá */
     upload(localPaths: string[]): Promise<string[]>
@@ -62,7 +66,7 @@ export interface GtApi {
   /** atalhos resolvidos: o processo principal reconstrói o menu */
   setKeybindings(b: Record<string, string | null>): void
   /** abre as janelas destes espaços (a tela de reabrir fecha em seguida) */
-  openWorkspaces(ids: string[]): Promise<void>
+  openWorkspaces(ids: string[], remoteIds?: string[]): Promise<void>
   /** cria um espaço com este nome e abre a janela dele */
   createWorkspace(name: string): Promise<void>
   /** vai para a janela do espaço (trocando de mesa) e, com paneId, abre a aba e foca o terminal */

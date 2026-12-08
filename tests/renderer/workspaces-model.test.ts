@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { arrivedFromOutside, mergeIncomingLayout, otherWorkspaces, reopenRows } from '../../src/renderer/src/workspaces-model'
+import { arrivedFromOutside, mergeIncomingLayout, otherWorkspaces, remoteRows, reopenRows } from '../../src/renderer/src/workspaces-model'
 
 const leaf = (paneId: string) => ({ type: 'leaf' as const, paneId })
 
@@ -67,5 +67,14 @@ describe('workspaces-model (renderer)', () => {
     const docked = { tabs: [{ id: 't', name: 'A', root: { type: 'split' as const, dir: 'row' as const, sizes: [], children: [leaf('a'), leaf('f')] } }], activeTabId: 't' }
     expect(mergeIncomingLayout(local, docked, new Set(['a', 'f']), new Set(['a', 'f']), new Set(['f']))).toBe(docked)
     expect(mergeIncomingLayout(local, docked, new Set(['a', 'f']), new Set(['a', 'f']))).toBe(local)
+  })
+})
+
+describe('remoteRows (conexões ssh na tela de reabrir)', () => {
+  it('uma linha por conexão, marcada se estava aberta, com a etiqueta remoto', () => {
+    expect(remoteRows([{ id: 'x', label: 'weboption · web01', open: true }, { id: 'y', label: 'B · outro', open: false }])).toEqual([
+      { id: 'x', name: 'weboption · web01', checked: true, detail: 'remoto', remote: true },
+      { id: 'y', name: 'B · outro', checked: false, detail: 'remoto', remote: true },
+    ])
   })
 })

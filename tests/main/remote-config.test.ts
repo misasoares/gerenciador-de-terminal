@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { connId, connLabel, connPaths, DEV_NAME_RE, emptyRemotes, findConn, loadRemotes, saveRemotes, sshDest, type RemotesFile } from '../../src/main/remote/config'
+import { allConns, connId, connLabel, connPaths, DEV_NAME_RE, emptyRemotes, findConn, loadRemotes, saveRemotes, sshDest, type RemotesFile } from '../../src/main/remote/config'
 
 const tmp = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gt-rc-')))
 
@@ -60,5 +60,24 @@ describe('remotos.json', () => {
   it('apelido', () => {
     for (const ok of ['misael', 'dev-2', 'a']) expect(DEV_NAME_RE.test(ok)).toBe(true)
     for (const bad of ['Misael', '-x', 'a b', 'a'.repeat(33), '']) expect(DEV_NAME_RE.test(bad)).toBe(false)
+  })
+})
+
+describe('allConns (linhas da tela de abrir)', () => {
+  it('uma por cliente de cada máquina, na ordem do cadastro', () => {
+    const r: RemotesFile = {
+      ...sample(),
+      machines: [
+        { id: 'm1', name: 'servidor', address: 'a', clients: [{ id: 'c1', name: 'A', user: 'u1' }] },
+        { id: 'm2', name: 'outro', address: 'b', clients: [{ id: 'c2', name: 'B', user: 'u2' }, { id: 'c3', name: 'C', user: 'u3' }] },
+        { id: 'm3', name: 'vazio', address: 'c', clients: [] },
+      ],
+    }
+    expect(allConns(r).map((c) => [c.id, connLabel(c)])).toEqual([
+      [connId('m1', 'c1'), 'A · servidor'],
+      [connId('m2', 'c2'), 'B · outro'],
+      [connId('m2', 'c3'), 'C · outro'],
+    ])
+    expect(allConns(emptyRemotes())).toEqual([])
   })
 })

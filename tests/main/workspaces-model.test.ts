@@ -8,6 +8,9 @@ describe('workspaces-model', () => {
     expect(decideStartup([ws('principal')])).toEqual({ kind: 'direct', id: 'principal' })
     expect(decideStartup([])).toEqual({ kind: 'direct', id: 'principal' })
     expect(decideStartup([ws('a'), ws('b', false)])).toEqual({ kind: 'chooser' })
+    // conexões ssh contam: 1 espaço + 1 conexão já mostra a tela
+    expect(decideStartup([ws('a')], 1)).toEqual({ kind: 'chooser' })
+    expect(decideStartup([ws('a')], 0)).toEqual({ kind: 'direct', id: 'a' })
   })
   it('textos do fechar', () => {
     expect(closeDialogText('TCHEERP', 6)).toBe('Fechar a janela "TCHEERP"? As 6 sessões continuam rodando em segundo plano. Você reabre pelo menu Janela ou pelo Dock.')

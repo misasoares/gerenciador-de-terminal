@@ -14,7 +14,7 @@ import { NotifyKeeper } from './notify-keeper'
 import { loadRenderer, WindowManager } from './windows'
 import { RpcClient } from '../shared/rpc-client'
 import { remoteSupported, type ConnState, type RemoteInfo, type RemotesFile } from '../shared/remote'
-import { connLabel, connPaths, DEV_NAME_RE, findConn, loadRemotes, saveRemotes, type Conn } from './remote/config'
+import { allConns, connLabel, connPaths, DEV_NAME_RE, findConn, loadRemotes, saveRemotes, type Conn } from './remote/config'
 import { backoffMs, RemoteConnection } from './remote/connection'
 import { pastePlan, UPLOAD_MAX_BYTES } from './remote/upload'
 import { openRemote } from './remote/session'
@@ -373,6 +373,11 @@ ipcMain.handle('gt:remotes:save', (_e, r: RemotesFile) => {
   saveRemotes(remotesFile, { ...r, dev: cur.dev ?? r.dev, open: cur.open })
 })
 ipcMain.handle('gt:remotes:connect', (_e, id: string) => connectRemoteId(id))
+ipcMain.handle('gt:remotes:list', () => {
+  const open = new Set(loadRemotes(remotesFile).open)
+  return chooserConns().map((c) => ({ id: c.id, label: connLabel(c), open: open.has(c.id) }))
+})
+ipcMain.handle('gt:remotes:openConnect', () => connectRemote())
 ipcMain.handle('gt:remotes:disconnect', (_e, id: string) => disconnectRemote(id))
 ipcMain.handle('gt:remotes:restartDaemon', (e) => restartRemoteDaemon(ctxOf(e)))
 
@@ -447,12 +452,19 @@ function showUsageAlert(text: string): void {
 }
 
 /** 1 espaço abre direto; 2+ mostram a tela de reabrir */
-async function startup(): Promise<void> {
+/** conexões ssh que a tela de reabrir lista (nenhuma no Windows) */
+function chooserConns(): Conn[] {
+  return remoteSupported(process.platform) ? allConns(loadRemotes(remotesFile)) : []
+}
+
+/** 1 item (espaço ou conexão) abre direto; 2+ mostram a tela de reabrir, que passa a decidir as conexões */
+async function startup(): Promise<'direct' | 'chooser'> {
   const list = await service.request<WorkspaceSummary[]>({ t: 'workspace.list' })
   manager.summary = list
-  const d = decideStartup(list)
+  const d = decideStartup(list, chooserConns().length)
   if (d.kind === 'direct') await manager.open(d.id)
   else manager.openChooser()
+  return d.kind
 }
 
 const winOf = (e: Electron.IpcMainInvokeEvent) => BrowserWindow.fromWebContents(e.sender) ?? undefined
@@ -531,8 +543,14 @@ ipcMain.on('gt:keybindings', (_e, b: Bindings) => {
 ipcMain.on('gt:setBadge', () => {
   // o badge vem do resumo de todos os espaços (onSummary), não de uma janela só
 })
-ipcMain.handle('gt:openWorkspaces', async (e, ids: string[]) => {
+ipcMain.handle('gt:openWorkspaces', async (e, ids: string[], remoteIds: string[] = []) => {
   for (const id of ids) await manager.open(id)
+  // conexões marcadas na tela de reabrir: como no início do app, erro abre a janela de conectar nela
+  const r = loadRemotes(remotesFile)
+  for (const id of remoteIds) {
+    const conn = findConn(r, id)
+    if (conn) void connectRemoteId(id).catch(() => connectRemote(conn))
+  }
   if (manager.isChooser(e)) manager.closeChooser()
 })
 ipcMain.handle('gt:focusFloat', (e, paneId: string) => ctxOf(e).manager.focusFloat(paneId))
@@ -628,17 +646,19 @@ registerMediaScheme()
 app.whenReady().then(async () => {
   handleMediaProtocol()
   const after = readAfterUpdate(updatesDir, app.getVersion())
+  let shown: 'direct' | 'chooser' = 'direct'
   try {
     await service.start()
     applyMenu()
     if (after.kind === 'updated') await startupAfterUpdate(after.to)
-    else await startup()
+    else shown = await startup()
   } catch (e) {
     dialog.showErrorBox('Gerenciador de Terminal', `Não foi possível iniciar o daemon.\n\n${String(e)}\n\nVeja ${path.join(home, 'daemon.log')}`)
     app.quit()
     return
   }
-  reopenRemotes()
+  // com a tela de reabrir, as conexões abrem pelo que estiver marcado nela
+  if (shown !== 'chooser') reopenRemotes()
   // volta do repouso: mestre morto → cada janela remota tenta de novo já (o laço refaz mestre, daemon e repasse)
   powerMonitor.on('resume', () => {
     for (const c of contexts.remotes()) {

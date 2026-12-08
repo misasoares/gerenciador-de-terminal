@@ -1,8 +1,9 @@
 import type { WorkspaceSummary } from '../shared/types'
 
 /** sem Electron: decide o que abrir ao iniciar o app */
-export function decideStartup(list: WorkspaceSummary[]): { kind: 'direct'; id: string } | { kind: 'chooser' } {
-  if (list.length >= 2) return { kind: 'chooser' }
+/** remotes: conexões ssh cadastradas, que também viram linhas da tela de reabrir */
+export function decideStartup(list: WorkspaceSummary[], remotes = 0): { kind: 'direct'; id: string } | { kind: 'chooser' } {
+  if (list.length + remotes >= 2) return { kind: 'chooser' }
   return { kind: 'direct', id: list[0]?.id ?? 'principal' }
 }
 

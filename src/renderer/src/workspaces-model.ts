@@ -6,6 +6,8 @@ export interface ReopenRow {
   name: string
   checked: boolean
   detail: string
+  /** conexão ssh (id da conexão), e não espaço local */
+  remote?: boolean
 }
 
 /** tela "Reabrir espaços de trabalho": vêm marcados os que estavam abertos */
@@ -16,6 +18,11 @@ export function reopenRows(list: WorkspaceSummary[]): ReopenRow[] {
     checked: w.open,
     detail: w.sessions === 0 ? 'sem sessões' : w.sessions === 1 ? '1 sessão rodando' : `${w.sessions} sessões rodando`,
   }))
+}
+
+/** conexões ssh na tela de reabrir: marcadas as que estavam abertas ao sair */
+export function remoteRows(list: { id: string; label: string; open: boolean }[]): ReopenRow[] {
+  return list.map((c) => ({ id: c.id, name: c.label, checked: c.open, detail: 'remoto', remote: true }))
 }
 
 /**

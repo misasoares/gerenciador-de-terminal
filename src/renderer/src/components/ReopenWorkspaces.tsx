@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { WorkspaceSummary } from '../../../shared/types'
 import { errorMessage } from '../api'
-import { reopenRows, type ReopenRow } from '../workspaces-model'
+import { remoteRows, reopenRows, type ReopenRow } from '../workspaces-model'
 import { WorkspaceNameModal } from './WorkspaceNameModal'
 
 /** janela pequena ao abrir o app com 2+ espaços: escolher quais reabrir */
@@ -11,15 +11,21 @@ export function ReopenWorkspaces() {
   const [naming, setNaming] = useState(false)
 
   useEffect(() => {
-    window.gt
-      .request<WorkspaceSummary[]>({ t: 'workspace.list' })
-      .then((list) => setRows(reopenRows(list)))
+    Promise.all([window.gt.request<WorkspaceSummary[]>({ t: 'workspace.list' }), window.gt.remotes.list().catch(() => [])])
+      .then(([list, conns]) => setRows([...reopenRows(list), ...remoteRows(conns)]))
       .catch((e) => setError(errorMessage(e)))
   }, [])
   useEffect(() => window.gt.onMenu((a) => a === 'new-workspace' && setNaming(true)), [])
 
-  const open = (ids: string[]) => window.gt.openWorkspaces(ids).catch((e) => setError(errorMessage(e)))
-  const selected = (rows ?? []).filter((r) => r.checked).map((r) => r.id)
+  /** espaços locais abrem aqui; conexões ssh conectam (as janelas delas abrem quando conectar) */
+  const open = (picked: ReopenRow[]) =>
+    window.gt
+      .openWorkspaces(
+        picked.filter((r) => !r.remote).map((r) => r.id),
+        picked.filter((r) => r.remote).map((r) => r.id),
+      )
+      .catch((e) => setError(errorMessage(e)))
+  const selected = (rows ?? []).filter((r) => r.checked)
 
   return (
     <div className="reopen">
@@ -34,7 +40,7 @@ export function ReopenWorkspaces() {
               <label className="check">
                 <input type="checkbox" checked={r.checked} onChange={(e) => setRows(rows.map((x) => (x.id === r.id ? { ...x, checked: e.target.checked } : x)))} />
                 <span className="reopen-name">{r.name}</span>
-                <span className="sb-dim">{r.detail}</span>
+                <span className={r.remote ? 'reopen-remote' : 'sb-dim'}>{r.detail}</span>
               </label>
             </li>
           ))}
@@ -44,8 +50,13 @@ export function ReopenWorkspaces() {
         <button className="link" onClick={() => setNaming(true)}>
           Novo espaço de trabalho…
         </button>
+        {window.gt.platform !== 'win32' && (
+          <button className="link" onClick={() => void window.gt.remotes.openConnect()}>
+            Nova conexão…
+          </button>
+        )}
         <span className="spacer" />
-        <button disabled={!rows} onClick={() => void open((rows ?? []).map((r) => r.id))}>
+        <button disabled={!rows} onClick={() => void open(rows ?? [])}>
           Abrir todos
         </button>
         <button className="primary" disabled={selected.length === 0} onClick={() => void open(selected)}>
