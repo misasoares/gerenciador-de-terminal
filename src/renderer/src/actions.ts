@@ -8,7 +8,7 @@ import { FLOAT_PANE, GPU_OK } from './view'
 import { animateOut } from './pane-motion'
 import { presetsFor } from './motion-presets'
 import { terminals } from './terminals'
-import { findFilePane, insertFileLeaf, isFilePane, languageFor, pickerRoot } from './file-model'
+import { findFilePane, insertFileLeaf, isFilePane, initialMode, pickerRoot } from './file-model'
 
 export const PANE_MIME = 'application/x-gt-pane'
 
@@ -345,7 +345,7 @@ export async function openFile(path: string, o: { line?: number | null; besideId
   }
   const id = `file:${crypto.randomUUID()}`
   if (o.line) pendingLine.set(id, o.line)
-  await window.gt.request({ t: 'filepane.set', id, path, mode: languageFor(path) === 'markdown' ? 'view' : 'edit' })
+  await window.gt.request({ t: 'filepane.set', id, path, mode: initialMode(path, o.line ?? undefined) })
   updateLayout((l) => insertFileLeaf(l, id, o.besideId ?? getUi().focusedPaneId, newTab(l.tabs.length + 1, null)))
   focusPane(id)
 }

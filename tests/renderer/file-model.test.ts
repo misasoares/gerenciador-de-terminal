@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { resolveRelative, baseName, findFilePane, insertFileLeaf, isFilePane, languageFor, lineSeparator, pickerRoot, relativeTo } from '../../src/renderer/src/file-model'
+import { initialMode, previewKind, resolveRelative, baseName, findFilePane, insertFileLeaf, isFilePane, languageFor, lineSeparator, pickerRoot, relativeTo } from '../../src/renderer/src/file-model'
 import type { Layout, PaneView, ProjectView, Tab } from '../../src/shared/types'
 
 const leaf = (paneId: string) => ({ type: 'leaf' as const, paneId })
@@ -60,5 +60,23 @@ describe('resolveRelative (links dentro de um .md)', () => {
     expect(resolveRelative('/r/api/docs/a.md', 'https://x.com/a.md')).toBeNull()
     expect(resolveRelative('/r/api/docs/a.md', '#secao')).toBeNull()
     expect(resolveRelative('/r/api/docs/a.md', 'mailto:a@b.c')).toBeNull()
+  })
+})
+
+describe('visualizar HTML e Markdown', () => {
+  it('html e htm são reconhecidos', () => {
+    expect(languageFor('/a/index.html')).toBe('html')
+    expect(languageFor('/a/PAGINA.HTM')).toBe('html')
+  })
+  it('previewKind: markdown e html têm visualização; o resto não', () => {
+    expect(previewKind('/a/README.md')).toBe('markdown')
+    expect(previewKind('/a/index.html')).toBe('html')
+    expect(previewKind('/a/x.ts')).toBe(null)
+  })
+  it('abre em visualizar, a não ser que venha com linha (link arquivo:linha vai ao editor)', () => {
+    expect(initialMode('/a/index.html')).toBe('view')
+    expect(initialMode('/a/README.md')).toBe('view')
+    expect(initialMode('/a/README.md', 42)).toBe('edit')
+    expect(initialMode('/a/x.ts')).toBe('edit')
   })
 })

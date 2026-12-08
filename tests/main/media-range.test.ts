@@ -20,3 +20,12 @@ describe('media-protocol', () => {
     expect(contentType('/a/b.xyz')).toBe('application/octet-stream')
   })
 })
+
+describe('contentType para a visualização de HTML', () => {
+  it('a página e o que ela carrega têm o tipo certo', () => {
+    expect(contentType('/a/index.html')).toBe('text/html; charset=utf-8')
+    expect(contentType('/a/style.css')).toBe('text/css; charset=utf-8')
+    expect(contentType('/a/app.js')).toBe('text/javascript; charset=utf-8')
+    expect(contentType('/a/f.woff2')).toBe('font/woff2')
+  })
+})

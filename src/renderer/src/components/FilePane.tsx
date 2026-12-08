@@ -8,6 +8,7 @@ import { json } from '@codemirror/lang-json'
 import { yaml } from '@codemirror/lang-yaml'
 import { javascript } from '@codemirror/lang-javascript'
 import { properties } from '@codemirror/legacy-modes/mode/properties'
+import { html as htmlMode } from '@codemirror/legacy-modes/mode/xml'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import { dirtyFiles, dropOnPane, floatPane, focusPane, openFile, PANE_MIME, pendingLine, requestCloseFile } from '../actions'
@@ -16,17 +17,18 @@ import { FloatControls } from './FloatControls'
 import { MediaView } from './MediaView'
 import { GalleryPane } from './GalleryPane'
 import { isGalleryView } from '../gallery-model'
-import { mediaKind } from '../../../shared/media'
+import { mediaKind, mediaUrl } from '../../../shared/media'
 import { dropZone, type DropZone } from '../layout'
 import type React from 'react'
 import { errorMessage } from '../api'
 import { onFileChanged } from '../file-events'
-import { baseName, languageFor, lineSeparator, pickerRoot, relativeTo, resolveRelative, type FileLanguage } from '../file-model'
+import { baseName, languageFor, lineSeparator, pickerRoot, previewKind, relativeTo, resolveRelative, type FileLanguage } from '../file-model'
 import { setUi, useUi } from '../store'
 import { REMOTE } from '../view'
 
 const LANG: Record<FileLanguage, () => Extension> = {
   markdown: () => markdown(),
+  html: () => StreamLanguage.define(htmlMode),
   json: () => json(),
   yaml: () => yaml(),
   javascript: () => javascript(),
@@ -193,8 +195,8 @@ function FileView({ paneId, floating }: { paneId: string; floating?: boolean }) 
     if (view.current) setText(view.current.state.sliceDoc())
     return window.gt.request({ t: 'filepane.set', id: paneId, path, mode: m })
   }
-  const html = mode === 'view' && text !== null ? DOMPurify.sanitize(marked.parse(text, { async: false }) as string) : ''
-  const isMd = languageFor(path) === 'markdown'
+  const preview = previewKind(path)
+  const html = mode === 'view' && preview === 'markdown' && text !== null ? DOMPurify.sanitize(marked.parse(text, { async: false }) as string) : ''
 
   return (
     <div
@@ -230,7 +232,7 @@ function FileView({ paneId, floating }: { paneId: string; floating?: boolean }) 
             {fit ? '100%' : 'Ajustar'}
           </button>
         )}
-        {isMd && (
+        {preview && (
           <button className="st-btn" onClick={() => void setMode(mode === 'view' ? 'edit' : 'view')}>
             {mode === 'view' ? 'Editar' : 'Visualizar'}
           </button>
@@ -280,7 +282,9 @@ function FileView({ paneId, floating }: { paneId: string; floating?: boolean }) 
       {kind && !problem ? (
         <MediaView kind={kind} path={path} version={version} fit={fit} onFitChange={setFit} playerRef={player} onError={() => setProblem('cannot-open')} />
       ) : !kind && problem !== 'cannot-open' && (problem !== 'missing' || mode === 'edit') && (
-        mode === 'view' ? (
+        mode === 'view' && preview === 'html' ? (
+          <HtmlPreview path={path} text={text} version={mtime.current ?? 0} dirty={dirty} />
+        ) : mode === 'view' ? (
           <div
             className="file-md"
             onClick={(e) => {
@@ -300,6 +304,24 @@ function FileView({ paneId, floating }: { paneId: string; floating?: boolean }) 
         ) : (
           <div className="file-editor" ref={host} />
         )
+      )}
+    </div>
+  )
+}
+
+/**
+ * HTML renderizado num iframe isolado (sandbox sem allow-same-origin: não alcança o app nem lê outros arquivos).
+ * No Mac vem do disco pelo gt-file, então CSS, imagens e scripts relativos carregam e a página recarrega quando o
+ * arquivo muda. Na janela remota o arquivo está na máquina: só o texto, sem scripts nem arquivos relativos.
+ */
+function HtmlPreview({ path, text, version, dirty }: { path: string; text: string | null; version: number; dirty: boolean }) {
+  return (
+    <div className="file-html">
+      {dirty && <div className="file-banner">Mostrando a versão salva. Salve (⌘S no editor) para ver as mudanças.</div>}
+      {REMOTE ? (
+        <iframe title={baseName(path)} sandbox="allow-scripts allow-forms" srcDoc={text ?? ''} />
+      ) : (
+        <iframe title={baseName(path)} sandbox="allow-scripts allow-forms" src={mediaUrl(path, version)} />
       )}
     </div>
   )

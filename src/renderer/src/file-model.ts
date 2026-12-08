@@ -3,7 +3,7 @@ import { leaves, splitLeaf } from './layout'
 
 export const isFilePane = (id: string): boolean => id.startsWith('file:')
 
-export type FileLanguage = 'markdown' | 'json' | 'yaml' | 'javascript' | 'typescript' | 'env' | 'text'
+export type FileLanguage = 'markdown' | 'html' | 'json' | 'yaml' | 'javascript' | 'typescript' | 'env' | 'text'
 
 export function baseName(p: string): string {
   return p.split('/').pop() ?? p
@@ -13,11 +13,23 @@ export function languageFor(p: string): FileLanguage {
   const b = baseName(p).toLowerCase()
   if (/^\.env(\..+)?$/.test(b)) return 'env'
   if (/\.(md|mdx|markdown)$/.test(b)) return 'markdown'
+  if (/\.html?$/.test(b)) return 'html'
   if (/\.(json|jsonc)$/.test(b)) return 'json'
   if (/\.(ya?ml)$/.test(b)) return 'yaml'
   if (/\.(ts|tsx|mts|cts)$/.test(b)) return 'typescript'
   if (/\.(js|jsx|mjs|cjs)$/.test(b)) return 'javascript'
   return 'text'
+}
+
+/** arquivos que abrem renderizados, com o botão Editar */
+export function previewKind(p: string): 'markdown' | 'html' | null {
+  const l = languageFor(p)
+  return l === 'markdown' || l === 'html' ? l : null
+}
+
+/** visualizar quando há visualização; com linha (link arquivo:linha) vai direto ao editor */
+export function initialMode(p: string, line?: number): 'view' | 'edit' {
+  return previewKind(p) && !line ? 'view' : 'edit'
 }
 
 export function lineSeparator(content: string): '\r\n' | '\n' {
