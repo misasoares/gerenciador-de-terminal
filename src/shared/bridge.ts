@@ -59,6 +59,8 @@ export interface GtApi {
   }
   notify(o: { paneId: string; title: string; body: string }): void
   setBadge(text: string): void
+  /** põe um texto na área de transferência deste computador (nunca lê) */
+  copyText(text: string): Promise<void>
   onReveal(cb: (paneId: string) => void): () => void
   pathForFile(file: File): string
   /** process.platform do Electron ('darwin', 'linux'…) */

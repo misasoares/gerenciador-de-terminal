@@ -11,6 +11,7 @@ import { THEMES } from './themes'
 import { GLASS, REMOTE } from './view'
 import { isCtrlV, pathsToType } from './paste-model'
 import { acceptData } from './seq'
+import { osc52Text } from './osc52'
 import { PendingFocus } from './pending-focus'
 
 interface Entry {
@@ -33,6 +34,7 @@ const BASE_OPTIONS = {
   cursorBlink: true,
   macOptionIsMeta: false, // ⌥ digita caracteres do layout (teclas mortas, ç, etc.)
   allowProposedApi: true,
+  macOptionClickForcesSelection: true, // ⌥ + arrastar seleciona mesmo com o programa capturando o mouse (Linux/Windows: Shift)
 }
 let current: TerminalSettings = DEFAULT_SETTINGS
 /** tema de terminal efetivo (o par do tema do app ou o fixado), resolvido em appearance.ts */
@@ -147,6 +149,12 @@ class TerminalRegistry {
       return d === 'xterm'
     })
     if (REMOTE) wireRemoteTransfer(term, el, paneId)
+    term.parser.registerOscHandler(52, (data) => {
+      const text = osc52Text(data)
+      // só o terminal em uso copia: um programa em segundo plano não troca o que o usuário copiou
+      if (text !== null && document.hasFocus() && getUi().focusedPaneId === paneId) window.gt.copyText(text).then(() => flashCopied(paneId), showError)
+      return true
+    })
     term.onData((data) => window.gt.send({ t: 'pane.input', paneId, data }))
     term.textarea?.addEventListener('focus', () => {
       setUi({ focusedPaneId: paneId })
@@ -184,6 +192,14 @@ class TerminalRegistry {
 }
 
 export const terminals = new TerminalRegistry()
+
+let copiedTimer: ReturnType<typeof setTimeout> | undefined
+/** "copiado" no cabeçalho por um instante, para o usuário saber que o texto chegou ao computador dele */
+function flashCopied(paneId: string): void {
+  clearTimeout(copiedTimer)
+  setUi({ copiedPaneId: paneId })
+  copiedTimer = setTimeout(() => setUi({ copiedPaneId: null }), 1500)
+}
 
 /** "enviando…" no cabeçalho só se demorar: o colar de texto responde em milissegundos e não pisca */
 function markUploading(paneId: string): () => void {

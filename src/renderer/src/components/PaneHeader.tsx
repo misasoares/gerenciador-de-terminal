@@ -30,6 +30,7 @@ export function PaneHeader({ pane, compact, onAddProject }: { pane: PaneView; co
 
   const outside = pane.projectPath === null
   const renaming = useUi((s) => s.renamingPaneId === pane.id)
+  const copied = useUi((s) => s.copiedPaneId === pane.id)
   const uploading = useUi((s) => s.uploadingPanes.includes(pane.id))
   return (
     <div className={`pane-header${flash ? ' flash' : ''}`} draggable={!renaming} onDragStart={(e) => e.dataTransfer.setData(PANE_MIME, pane.id)}>
@@ -92,6 +93,7 @@ export function PaneHeader({ pane, compact, onAddProject }: { pane: PaneView; co
             </span>
           )}
           {h.status === 'waking' && <span className="ph-hibernated">acordando…</span>}
+          {copied && <span className="ph-hibernated">copiado</span>}
           {uploading && <span className="ph-hibernated">enviando para a máquina…</span>}
           {h.account &&
             (compact ? (

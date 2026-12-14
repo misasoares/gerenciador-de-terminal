@@ -37,6 +37,8 @@ export interface UiState {
   remoteState: { state: ConnState; info: RemoteInfo } | null
   /** janela remota: painéis enviando arquivo colado ou arrastado para a máquina (cabeçalho mostra "Enviando…") */
   uploadingPanes: string[]
+  /** painel cujo programa acabou de copiar um texto (OSC 52) */
+  copiedPaneId: string | null
 }
 
 export type Modal =
@@ -54,7 +56,7 @@ export type Modal =
   | { kind: 'conversations'; paths: string[]; title: string; accountId?: string | null; replacePaneId?: string; projectPaths?: string[] }
   | { kind: 'release-notes'; version: string; notes: string }
 
-let state: UiState = { app: null, connected: false, versionMismatch: null, focusedPaneId: null, newSession: null, error: null, sidebarCollapsed: false, flashPaneId: null, modal: null, renamingPaneId: null, missingResume: [], desktopMismatch: false, motion: 'subtle', update: { kind: 'idle' }, updateNotice: null, machine: null, machineDetail: null, bootError: null, remoteState: null, uploadingPanes: [] }
+let state: UiState = { app: null, connected: false, versionMismatch: null, focusedPaneId: null, newSession: null, error: null, sidebarCollapsed: false, flashPaneId: null, modal: null, renamingPaneId: null, missingResume: [], desktopMismatch: false, motion: 'subtle', update: { kind: 'idle' }, updateNotice: null, machine: null, machineDetail: null, bootError: null, remoteState: null, uploadingPanes: [], copiedPaneId: null }
 const subs = new Set<() => void>()
 
 const subscribe = (cb: () => void) => {

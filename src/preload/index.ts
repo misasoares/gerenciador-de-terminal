@@ -36,6 +36,7 @@ const api: GtApi = {
   },
   notify: (o) => ipcRenderer.send('gt:notify', o),
   setBadge: (text: string) => ipcRenderer.send('gt:setBadge', text),
+  copyText: (text: string) => ipcRenderer.invoke('gt:copyText', text),
   onReveal: (cb) => {
     const l = (_e: unknown, id: string) => cb(id)
     ipcRenderer.on('gt:reveal', l)

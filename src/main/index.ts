@@ -540,6 +540,7 @@ ipcMain.on('gt:keybindings', (_e, b: Bindings) => {
   bindings = b
   applyMenu()
 })
+ipcMain.handle('gt:copyText', (_e, text: string) => clipboard.writeText(text))
 ipcMain.on('gt:setBadge', () => {
   // o badge vem do resumo de todos os espaços (onSummary), não de uma janela só
 })
