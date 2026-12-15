@@ -145,6 +145,10 @@
       ]
     },
     "rpm": {
+      "fpm": [
+        "--rpm-compression-level",
+        "4"
+      ],
       "depends": [
         "gtk3",
         "libnotify",
