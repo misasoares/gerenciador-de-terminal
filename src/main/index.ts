@@ -645,7 +645,10 @@ app.on('will-quit', () => {
 registerMediaScheme()
 
 app.whenReady().then(async () => {
-  handleMediaProtocol()
+  handleMediaProtocol((key) => {
+    const remote = contexts.get(key)?.remote
+    return remote ? (p, start, count) => remote.readFile(p, start, count) : null
+  })
   const after = readAfterUpdate(updatesDir, app.getVersion())
   let shown: 'direct' | 'chooser' = 'direct'
   try {

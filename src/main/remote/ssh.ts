@@ -59,6 +59,24 @@ export interface SshRunner {
   exec(args: string[], o?: { stdin?: string | Buffer; timeoutMs?: number }): Promise<SshResult>
 }
 
+/** como o exec, mas com a saída em bytes (conteúdo de arquivo) e só termina depois de ler tudo */
+export type SshBytes = (args: string[], o: { timeoutMs: number }) => Promise<{ code: number | null; stdout: Buffer; stderr: string }>
+
+export const systemSshBytes: SshBytes = (args, o) =>
+  new Promise((resolve) => {
+    const child = spawn('ssh', args, { stdio: ['ignore', 'pipe', 'pipe'] })
+    const out: Buffer[] = []
+    let stderr = ''
+    const timer = setTimeout(() => child.kill('SIGKILL'), o.timeoutMs)
+    child.stdout.on('data', (d: Buffer) => out.push(d))
+    child.stderr.setEncoding('utf8').on('data', (d: string) => (stderr += d))
+    child.on('error', (e) => (stderr += String(e)))
+    child.on('close', (code) => {
+      clearTimeout(timer)
+      resolve({ code, stdout: Buffer.concat(out), stderr })
+    })
+  })
+
 /** quanto esperar a saída terminar depois que o processo saiu (um filho do -f pode segurá-la aberta) */
 const DRAIN_MS = 200
 

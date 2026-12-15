@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 import type React from 'react'
 import { mediaUrl, type MediaKind } from '../../../shared/media'
 import { MOD_KEY } from '../shortcuts'
+import { REMOTE } from '../view'
 import { fitView, isFit, panBy, zoomTo, type Size, type ZoomView } from '../image-zoom'
 
 /** imagem (ajustar ↔ zoom com arraste), vídeo e áudio com controles nativos, pdf no visualizador do Chromium */
@@ -21,7 +22,7 @@ export function MediaView(o: {
   /** imagem/vídeo: tamanho natural quando carrega (galeria escolhe as colunas por ele) */
   onSize?(size: Size): void
 }) {
-  const src = mediaUrl(o.path, o.version)
+  const src = mediaUrl(o.path, o.version, REMOTE?.key ?? null)
   if (o.kind === 'image') return <ImageView src={src} fit={o.fit} onFitChange={o.onFitChange} alignTop={!!o.alignTop} onError={o.onError} onSize={o.onSize} />
   if (o.kind === 'video') {
     return (

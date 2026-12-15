@@ -17,7 +17,7 @@ export function backdropCss(
   if (b.kind === 'image') {
     const [src, name] = b.image.split(':')
     if (src === 'bundled') return { css: `url("${new URL(`fundos/${name}.jpg`, o.base).href}") center / cover no-repeat, ${t.tokens.bg}`, safe: true }
-    if (o.userDir && o.userList.includes(name)) return { css: `url("${mediaUrl(`${o.userDir}/${name}`, 0)}") center / cover no-repeat, ${t.tokens.bg}`, safe: true }
+    if (o.userDir && o.userList.includes(name)) return { css: `url("${mediaUrl(`${o.userDir}/${name}`, 0, null)}") center / cover no-repeat, ${t.tokens.bg}`, safe: true }
   }
   return theme
 }

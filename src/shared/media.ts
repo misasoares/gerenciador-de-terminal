@@ -17,24 +17,30 @@ export function mediaKind(p: string): MediaKind | null {
 
 /** esquema servido pelo processo principal (streaming, com Range para o vídeo avançar) */
 export const MEDIA_SCHEME = 'gt-file'
-const HOST = 'local'
+const LOCAL_HOST = 'local'
+const REMOTE_HOST = /^r-([a-z0-9-]+)$/
 
-/** endereço do arquivo no protocolo; a versão (mtime) força recarregar quando o arquivo muda */
-export function mediaUrl(p: string, version: number): string {
-  return `${MEDIA_SCHEME}://${HOST}${p.split('/').map(encodeURIComponent).join('/')}?v=${version}`
+/**
+ * endereço do arquivo no protocolo; a versão (mtime) força recarregar quando o arquivo muda.
+ * remote = id da conexão quando o arquivo está numa máquina remota; null = neste computador
+ */
+export function mediaUrl(p: string, version: number, remote: string | null): string {
+  return `${MEDIA_SCHEME}://${remote === null ? LOCAL_HOST : `r-${remote}`}${p.split('/').map(encodeURIComponent).join('/')}?v=${version}`
 }
 
-/** caminho absoluto de um endereço do protocolo; null se não for nosso */
-export function pathFromMediaUrl(url: string): string | null {
+/** de onde é o arquivo de um endereço do protocolo e o caminho absoluto; null se não for nosso */
+export function mediaTarget(url: string): { remote: string | null; path: string } | null {
   let u: URL
   try {
     u = new URL(url)
   } catch {
     return null
   }
-  if (u.protocol !== `${MEDIA_SCHEME}:` || u.host !== HOST) return null
+  if (u.protocol !== `${MEDIA_SCHEME}:`) return null
+  const remote = u.host === LOCAL_HOST ? null : REMOTE_HOST.exec(u.host)?.[1]
+  if (remote === undefined) return null
   try {
-    return decodeURIComponent(u.pathname)
+    return { remote, path: decodeURIComponent(u.pathname) }
   } catch {
     return null
   }

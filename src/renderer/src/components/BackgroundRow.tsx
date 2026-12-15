@@ -28,7 +28,7 @@ export function BackgroundRow({ theme, value, onChange }: { theme: AppThemeId; v
       b: { kind: 'image', image: `user:${n}` } as Background,
       label: 'Sua imagem',
       user: n,
-      style: { background: `url("${mediaUrl(`${user.dir}/${n}`, 0)}") center / cover` },
+      style: { background: `url("${mediaUrl(`${user.dir}/${n}`, 0, null)}") center / cover` },
     })),
   ]
   const remove = async (name: string, b: Background) => {

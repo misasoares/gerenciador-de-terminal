@@ -3,7 +3,8 @@ import fs from 'node:fs'
 import { sshDest, type Conn } from './config'
 import { parsePrepareReply, PREPARE_SCRIPT, prepareCommand } from './prepare'
 import { UPLOAD_MAX_BYTES, uploadCommand, uploadName } from './upload'
-import { classifySshError, controlArgs, forwardArgs, masterArgs, runArgs, type SshRunner } from './ssh'
+import { limiter, parseRead, READ_CONCURRENCY, readCommand } from './read-file'
+import { classifySshError, controlArgs, forwardArgs, masterArgs, runArgs, systemSshBytes, type SshBytes, type SshRunner } from './ssh'
 import type { ConnErrorKind, ConnState } from '../../shared/remote'
 
 export type { ConnErrorKind, ConnState }
@@ -21,6 +22,9 @@ const PREPARE_TIMEOUT_MS = 10 * 60_000
 /** 50 MB numa conexão lenta */
 const UPLOAD_TIMEOUT_MS = 5 * 60_000
 
+/** um pedaço de arquivo (2 MB) numa conexão lenta */
+const READ_TIMEOUT_MS = 60_000
+
 export class RemoteError extends Error {
   constructor(
     readonly kind: ConnErrorKind,
@@ -37,6 +41,7 @@ export interface RemoteConnectionOptions {
   runtime: string | null
   paths: { sock: string; ctl: string; log: string }
   ssh: SshRunner
+  sshBytes?: SshBytes
 }
 
 /** mestre SSH + daemon do dev na máquina + socket repassado para um socket local */
@@ -48,6 +53,7 @@ export class RemoteConnection {
   private attempt = 0
   /** a última tentativa de falar com o daemon falhou: a próxima roda a preparação mesmo com o mestre vivo */
   private stale = false
+  private readSlot = limiter(READ_CONCURRENCY)
 
   constructor(private o: RemoteConnectionOptions) {
     this.id = o.conn.id
@@ -101,6 +107,16 @@ export class RemoteConnection {
     const dest = lastLine(r.stdout)
     if (r.code !== 0 || !dest.startsWith('/')) throw new Error(`não consegui enviar ${originalName}: ${lastLine(r.stderr) || 'a máquina não respondeu'}`)
     return dest
+  }
+
+  /** pedaço de um arquivo da máquina, pelo mestre, com o tamanho total; null se o arquivo não existe */
+  readFile(p: string, start: number, count: number): Promise<{ size: number; bytes: Buffer } | null> {
+    return this.readSlot(async () => {
+      const run = this.o.sshBytes ?? systemSshBytes
+      const r = await run(runArgs(this.target, this.o.paths.ctl, readCommand(p, start, count)), { timeoutMs: READ_TIMEOUT_MS })
+      if (r.code !== 0) throw new Error(lastLine(r.stderr) || 'a máquina não respondeu')
+      return parseRead(r.stdout)
+    })
   }
 
   private get target() {

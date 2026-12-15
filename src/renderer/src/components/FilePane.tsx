@@ -283,7 +283,7 @@ function FileView({ paneId, floating }: { paneId: string; floating?: boolean }) 
         <MediaView kind={kind} path={path} version={version} fit={fit} onFitChange={setFit} playerRef={player} onError={() => setProblem('cannot-open')} />
       ) : !kind && problem !== 'cannot-open' && (problem !== 'missing' || mode === 'edit') && (
         mode === 'view' && preview === 'html' ? (
-          <HtmlPreview path={path} text={text} version={mtime.current ?? 0} dirty={dirty} />
+          <HtmlPreview path={path} version={mtime.current ?? 0} dirty={dirty} />
         ) : mode === 'view' ? (
           <div
             className="file-md"
@@ -311,18 +311,14 @@ function FileView({ paneId, floating }: { paneId: string; floating?: boolean }) 
 
 /**
  * HTML renderizado num iframe isolado (sandbox sem allow-same-origin: não alcança o app nem lê outros arquivos).
- * No Mac vem do disco pelo gt-file, então CSS, imagens e scripts relativos carregam e a página recarrega quando o
- * arquivo muda. Na janela remota o arquivo está na máquina: só o texto, sem scripts nem arquivos relativos.
+ * Vem pelo gt-file (do disco, ou da máquina na janela remota), então CSS, imagens e scripts relativos carregam e a
+ * página recarrega quando o arquivo muda. Nada de srcDoc: ele herda a CSP do app, que bloqueia os scripts da página.
  */
-function HtmlPreview({ path, text, version, dirty }: { path: string; text: string | null; version: number; dirty: boolean }) {
+function HtmlPreview({ path, version, dirty }: { path: string; version: number; dirty: boolean }) {
   return (
     <div className="file-html">
       {dirty && <div className="file-banner">Mostrando a versão salva. Salve (⌘S no editor) para ver as mudanças.</div>}
-      {REMOTE ? (
-        <iframe title={baseName(path)} sandbox="allow-scripts allow-forms" srcDoc={text ?? ''} />
-      ) : (
-        <iframe title={baseName(path)} sandbox="allow-scripts allow-forms" src={mediaUrl(path, version)} />
-      )}
+      <iframe title={baseName(path)} sandbox="allow-scripts allow-forms" src={mediaUrl(path, version, REMOTE?.key ?? null)} />
     </div>
   )
 }

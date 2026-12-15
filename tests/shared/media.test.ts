@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mediaKind, mediaUrl, pathFromMediaUrl } from '../../src/shared/media'
+import { mediaKind, mediaUrl, mediaTarget } from '../../src/shared/media'
 
 describe('media', () => {
   it('tipo pela extensão (sem diferenciar maiúsculas); texto e desconhecido → null', () => {
@@ -13,17 +13,22 @@ describe('media', () => {
   })
   it('endereço do protocolo: ida e volta com espaço, acento, # e ?', () => {
     const p = '/Volumes/SSD MISA/apps/ação #1/foto?v=2.png'
-    const u = mediaUrl(p, 0)
+    const u = mediaUrl(p, 0, null)
     expect(u.startsWith('gt-file://local/')).toBe(true)
     expect(u).not.toContain(' ')
-    expect(pathFromMediaUrl(u)).toBe(p)
+    expect(mediaTarget(u)).toEqual({ remote: null, path: p })
   })
   it('versão (mtime) muda o endereço para recarregar sem cache', () => {
-    expect(mediaUrl('/a/b.png', 1)).not.toBe(mediaUrl('/a/b.png', 2))
-    expect(pathFromMediaUrl(mediaUrl('/a/b.png', 2))).toBe('/a/b.png')
+    expect(mediaUrl('/a/b.png', 1, null)).not.toBe(mediaUrl('/a/b.png', 2, null))
+    expect(mediaTarget(mediaUrl('/a/b.png', 2, null))).toEqual({ remote: null, path: '/a/b.png' })
+  })
+  it('arquivo da máquina remota leva o id da conexão; caminho relativo da página continua na mesma máquina', () => {
+    const u = mediaUrl('/home/web01/site/index.html', 3, 'abcd1234')
+    expect(mediaTarget(u)).toEqual({ remote: 'abcd1234', path: '/home/web01/site/index.html' })
+    expect(mediaTarget('gt-file://r-/etc/passwd')).toBeNull()
   })
   it('endereço de outro host ou esquema não vira caminho', () => {
-    expect(pathFromMediaUrl('gt-file://outro/etc/passwd')).toBeNull()
-    expect(pathFromMediaUrl('https://local/etc/passwd')).toBeNull()
+    expect(mediaTarget('gt-file://outro/etc/passwd')).toBeNull()
+    expect(mediaTarget('https://local/etc/passwd')).toBeNull()
   })
 })
