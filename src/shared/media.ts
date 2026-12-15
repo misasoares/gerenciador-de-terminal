@@ -15,6 +15,9 @@ export function mediaKind(p: string): MediaKind | null {
   return KINDS.find(([re]) => re.test(p))?.[1] ?? null
 }
 
+/** página que o painel mostra renderizada */
+export const isHtml = (p: string): boolean => /\.html?$/i.test(p)
+
 /** esquema servido pelo processo principal (streaming, com Range para o vídeo avançar) */
 export const MEDIA_SCHEME = 'gt-file'
 const LOCAL_HOST = 'local'

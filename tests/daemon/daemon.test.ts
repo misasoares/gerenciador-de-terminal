@@ -1563,6 +1563,22 @@ describe('monitor da máquina', () => {
     await expect(call('abrir_midia', { caminhos: ['zz.png'] })).rejects.toThrow('não abri nada')
   })
 
+  it('abrir_midia com HTML: abre renderizado no mesmo painel; em edição pelo usuário, não é trocado', async () => {
+    repo = makeRepo()
+    fs.writeFileSync(path.join(repo.dir, 'p.html'), '<h1>oi</h1>')
+    fs.writeFileSync(path.join(repo.dir, 'a.png'), 'x')
+    const { app, call } = await leaderIn(repo.dir)
+    const html = path.join(repo.dir, 'p.html')
+    const id = (await call('abrir_midia', { caminhos: ['a.png'] })).aberto as string
+    expect((await call('abrir_midia', { caminhos: ['p.html'] })).aberto).toBe(id)
+    await app.waitState((x) => x.filePanes[id]?.path === html && x.filePanes[id]?.mode === 'view')
+
+    await app.client.request({ t: 'filepane.set', id, path: html, mode: 'edit' })
+    expect((await call('abrir_midia', { caminhos: ['a.png'] })).aberto).not.toBe(id)
+    const s = await app.waitState((x) => Object.keys(x.filePanes).length === 2)
+    expect(s.filePanes[id]).toMatchObject({ path: html, mode: 'edit' })
+  })
+
   it('watch é um aluguel: sem renovar (janela recarregou), o ps para; renovando, continua', async () => {
     let psCalls = 0
     const machinePs = async () => {

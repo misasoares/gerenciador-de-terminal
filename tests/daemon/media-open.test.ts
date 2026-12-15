@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseOpenMedia } from '../../src/daemon/media-open'
 
-const files = new Set(['/p/a.png', '/p/b.png', '/Volumes/SSD MISA/x/ç.png', '/h/s.jpg', '/p/n.txt'])
+const files = new Set(['/p/a.png', '/p/b.png', '/Volumes/SSD MISA/x/ç.png', '/h/s.jpg', '/p/n.txt', '/p/portal.html', '/p/B.HTM'])
 const o = { cwd: '/p', home: '/h', isFile: (p: string) => files.has(p) }
 
 describe('abrir_midia: argumentos', () => {
@@ -17,8 +17,11 @@ describe('abrir_midia: argumentos', () => {
   })
   it('recusa a chamada inteira listando os caminhos ruins', () => {
     expect(() => parseOpenMedia({ caminhos: ['/p/a.png', '/p/zz.png', '/p/n.txt'] }, o)).toThrow(
-      'não abri nada: /p/zz.png (não existe), /p/n.txt (não é imagem, vídeo, áudio ou PDF)',
+      'não abri nada: /p/zz.png (não existe), /p/n.txt (não é imagem, vídeo, áudio, PDF ou HTML)',
     )
+  })
+  it('HTML abre como mídia, avulso ou em comparação', () => {
+    expect(parseOpenMedia({ grupos: [['portal.html', 'B.HTM', 'a.png']] }, o).groups).toEqual([['/p/portal.html', '/p/B.HTM', '/p/a.png']])
   })
   it('disposicao: auto some do resultado, as outras vão junto, inválida recusa', () => {
     const base = { grupos: [['a.png', 'b.png']] }

@@ -41,6 +41,7 @@ import { nativeMessage, statusEvent } from './team/events'
 import { displayName, sameTeam, sanitizeBody, teamHeader, teamLeaderOf } from './team/team'
 import { profileOf } from './agent-profiles'
 import { parseOpenMedia } from './media-open'
+import { isHtml } from '../shared/media'
 import { paneShell } from './platform/shell'
 import { findAgent, foregroundOf, paneOfPid, snapshotProcs, underClaudeDaemon, type Proc } from './platform/procs'
 
@@ -700,12 +701,15 @@ export class Daemon {
     const g = parseOpenMedia(args, { cwd: caller.cwd, home: os.homedir(), isFile: (p) => fs.statSync(p, { throwIfNoEntry: false })?.isFile() ?? false })
     const shown = new Set([...w.layout.tabs.flatMap((t) => leafIds(t.root)), ...w.floating])
     const files = this.persisted.filePanes
-    let id = Object.keys(files).find((k) => files[k].gallery?.createdBy === caller.id && shown.has(k))
+    // HTML aberto no editor pelo usuário não é reaproveitado: trocar o conteúdo perderia o que ele não salvou
+    const editing = (k: string) => files[k].mode === 'edit' && isHtml(files[k].path)
+    let id = Object.keys(files).find((k) => files[k].gallery?.createdBy === caller.id && shown.has(k) && !editing(k))
     if (!id) {
       id = `file:${randomUUID()}`
       w.layout = insertBeside(w.layout, caller.id, id)
     }
-    files[id] = { path: g.groups[0][0], mode: 'edit', gallery: { ...g, createdBy: caller.id } }
+    const first = g.groups[0][0]
+    files[id] = { path: first, mode: isHtml(first) ? 'view' : 'edit', gallery: { ...g, createdBy: caller.id } }
     this.changed()
     return { aberto: id, grupos: g.groups.length }
   }

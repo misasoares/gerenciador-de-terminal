@@ -4,7 +4,8 @@ import { dropOnPane, floatPane, focusPane, PANE_MIME, requestCloseFile } from '.
 import { keyLabel } from '../shortcuts'
 import { FloatControls } from './FloatControls'
 import { MediaView } from './MediaView'
-import { mediaKind } from '../../../shared/media'
+import { isHtml, mediaKind, mediaUrl } from '../../../shared/media'
+import { REMOTE } from '../view'
 import { dropZone, type DropZone } from '../layout'
 import { onFileChanged } from '../file-events'
 import { baseName } from '../file-model'
@@ -14,6 +15,7 @@ import { useUi } from '../store'
 /** uma mídia da comparação: rótulo em cima, ajustar ↔ zoom com arraste, recarrega quando muda no disco */
 function Cell({ path, label, onAspect }: { path: string; label: string | null; onAspect(aspect: number): void }) {
   const kind = mediaKind(path)
+  const html = isHtml(path)
   const [version, setVersion] = useState(0)
   const [fit, setFit] = useState(true)
   const [problem, setProblem] = useState<null | 'missing' | 'cannot-open'>(null)
@@ -35,7 +37,9 @@ function Cell({ path, label, onAspect }: { path: string; label: string | null; o
   return (
     <div className="gallery-cell">
       <div className="gallery-label" title={path}>{label ?? baseName(path)}</div>
-      {problem || !kind ? (
+      {html && !problem ? (
+        <iframe className="media-pdf" title={label ?? baseName(path)} sandbox="allow-scripts allow-forms" src={mediaUrl(path, version, REMOTE?.key ?? null)} />
+      ) : problem || !kind ? (
         <div className="pane-dead">
           <div className="pane-dead-title">{problem === 'missing' ? 'Arquivo não encontrado' : 'Não dá para mostrar aqui'}</div>
         </div>

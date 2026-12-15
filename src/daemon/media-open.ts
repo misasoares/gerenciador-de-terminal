@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { mediaKind } from '../shared/media'
+import { isHtml, mediaKind } from '../shared/media'
 import { MEDIA_LAYOUTS, type MediaGallery, type MediaLayout } from '../shared/types'
 
 const SHAPE = 'passe caminhos (lista) ou grupos (lista de listas)'
@@ -26,7 +26,7 @@ export function parseOpenMedia(args: Record<string, unknown>, o: { cwd: string; 
   const abs = (p: string) => path.resolve(o.cwd, p === '~' ? o.home : p.startsWith('~/') ? path.join(o.home, p.slice(2)) : p)
   const groups = raw.map((g) => g.map((p) => abs(p.trim())))
   const bad = [...new Set(groups.flat())].flatMap((p) =>
-    !o.isFile(p) ? [`${p} (não existe)`] : !mediaKind(p) ? [`${p} (não é imagem, vídeo, áudio ou PDF)`] : [],
+    !o.isFile(p) ? [`${p} (não existe)`] : !mediaKind(p) && !isHtml(p) ? [`${p} (não é imagem, vídeo, áudio, PDF ou HTML)`] : [],
   )
   if (bad.length) throw new Error(`não abri nada: ${bad.join(', ')}`)
   return { groups, labels, titles, ...(layout !== 'auto' && { layout }) }
