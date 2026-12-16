@@ -14,7 +14,7 @@ import { NotifyKeeper } from './notify-keeper'
 import { loadRenderer, WindowManager } from './windows'
 import { RpcClient } from '../shared/rpc-client'
 import { remoteSupported, type ConnState, type RemoteInfo, type RemotesFile } from '../shared/remote'
-import { allConns, connLabel, connPaths, DEV_NAME_RE, findConn, loadRemotes, saveRemotes, type Conn } from './remote/config'
+import { allConns, connLabel, connPaths, DEV_NAME_RE, findConn, loadRemotes, removeRemote, saveRemotes, type Conn } from './remote/config'
 import { backoffMs, RemoteConnection } from './remote/connection'
 import { pastePlan, UPLOAD_MAX_BYTES } from './remote/upload'
 import { openRemote } from './remote/session'
@@ -371,6 +371,15 @@ ipcMain.handle('gt:remotes:save', (_e, r: RemotesFile) => {
   // o apelido não muda depois de escolhido (é a pasta e o prefixo das branches na máquina)
   const cur = loadRemotes(remotesFile)
   saveRemotes(remotesFile, { ...r, dev: cur.dev ?? r.dev, open: cur.open })
+})
+ipcMain.handle('gt:remotes:remove', async (_e, machineId: string, clientId: string | null) => {
+  // conexão aberta: fecha as janelas dela antes de sair do cadastro
+  for (const id of removeRemote(loadRemotes(remotesFile), machineId, clientId).removed) {
+    await disconnectRemote(id)
+    lastRemoteState.delete(id)
+  }
+  updateRemotes((x) => removeRemote(x, machineId, clientId).next)
+  return loadRemotes(remotesFile)
 })
 ipcMain.handle('gt:remotes:connect', (_e, id: string) => connectRemoteId(id))
 ipcMain.handle('gt:remotes:list', () => {

@@ -40,6 +40,8 @@ export interface GtApi {
   remotes: {
     get(): Promise<RemotesFile>
     save(r: RemotesFile): Promise<void>
+    /** tira do cadastro a máquina (clientId null) ou só um cliente, desconectando o que estiver aberto; devolve o cadastro novo */
+    remove(machineId: string, clientId: string | null): Promise<RemotesFile>
     /** resolve quando as janelas da conexão abriram; rejeita com o motivo */
     connect(connId: string): Promise<void>
     disconnect(connId: string): Promise<void>

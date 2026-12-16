@@ -64,6 +64,18 @@ export function findConn(r: RemotesFile, id: string): Conn | null {
   return null
 }
 
+/** tira do cadastro uma máquina inteira (clientId null) ou só um cliente; removed = as conexões que deixaram de existir */
+export function removeRemote(r: RemotesFile, machineId: string, clientId: string | null): { next: RemotesFile; removed: string[] } {
+  const removed = allConns(r)
+    .filter((c) => c.machine.id === machineId && (clientId === null || c.client.id === clientId))
+    .map((c) => c.id)
+  const machines =
+    clientId === null
+      ? r.machines.filter((m) => m.id !== machineId)
+      : r.machines.map((m) => (m.id === machineId ? { ...m, clients: m.clients.filter((c) => c.id !== clientId) } : m))
+  return { next: { ...r, machines, open: r.open.filter((id) => !removed.includes(id)) }, removed }
+}
+
 /** "Cliente A · servidor" */
 export function connLabel(c: Conn): string {
   return `${c.client.name} · ${c.machine.name}`

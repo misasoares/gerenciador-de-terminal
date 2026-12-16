@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { connId, DEV_NAME_RE, type ConnState, type RemoteInfo, type RemotesFile } from '../../../shared/remote'
+import { connId, DEV_NAME_RE, type ConnState, type RemoteClient, type RemoteInfo, type RemotesFile } from '../../../shared/remote'
 import { errorMessage } from '../api'
 import { remoteStateText } from '../remote-model'
 
@@ -57,6 +57,33 @@ export function ConnectWindow() {
     setNewClient(null)
   }
 
+  /** tira do cadastro a máquina escolhida (c null) ou só o cliente; nada é apagado na máquina */
+  const remove = async (c: RemoteClient | null) => {
+    if (!machine) return
+    setError(null)
+    try {
+      const { open } = await window.gt.remotes.get()
+      const connected = (c ? [c] : machine.clients).some((x) => open.includes(connId(machine.id, x.id)))
+      const res = await window.gt.confirm({
+        message: c ? `Remover o cliente ${c.name} de ${machine.name}?` : `Remover a máquina ${machine.name}?`,
+        detail: `${connected ? 'As janelas abertas desta conexão fecham. ' : ''}Sai só da lista deste computador: as sessões e os arquivos continuam na máquina.`,
+        confirmLabel: 'Remover',
+      })
+      if (!res.ok) return
+      setBusy(true)
+      const next = await window.gt.remotes.remove(machine.id, c?.id ?? null)
+      setR(next)
+      if (!c) setMachineId(next.machines[0]?.id ?? '')
+      setClientId('')
+      setNewClient(null)
+      setStatus(null)
+    } catch (e) {
+      setError(errorMessage(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const devOk = DEV_NAME_RE.test(dev)
   const connect = async () => {
     if (!r || !machine || !client || !devOk) return
@@ -96,6 +123,9 @@ export function ConnectWindow() {
             <button onClick={() => setNewMachine({ name: '', address: '', port: '' })} disabled={busy}>
               + nova
             </button>
+            <button onClick={() => void remove(null)} disabled={busy || !machine} title="Tirar esta máquina da lista">
+              Remover
+            </button>
           </div>
           {newMachine && (
             <div className="cw-new">
@@ -117,6 +147,9 @@ export function ConnectWindow() {
             </select>
             <button onClick={() => setNewClient({ name: '', user: '' })} disabled={busy || !machine}>
               + novo
+            </button>
+            <button onClick={() => client && void remove(client)} disabled={busy || !client} title="Tirar este cliente da lista">
+              Remover
             </button>
           </div>
           {client && machine && (

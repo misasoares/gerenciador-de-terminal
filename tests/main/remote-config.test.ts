@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { allConns, connId, connLabel, connPaths, DEV_NAME_RE, emptyRemotes, findConn, loadRemotes, saveRemotes, sshDest, type RemotesFile } from '../../src/main/remote/config'
+import { allConns, connId, connLabel, connPaths, DEV_NAME_RE, emptyRemotes, findConn, loadRemotes, removeRemote, saveRemotes, sshDest, type RemotesFile } from '../../src/main/remote/config'
 
 const tmp = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gt-rc-')))
 
@@ -79,5 +79,35 @@ describe('allConns (linhas da tela de abrir)', () => {
       [connId('m2', 'c3'), 'C · outro'],
     ])
     expect(allConns(emptyRemotes())).toEqual([])
+  })
+})
+
+describe('removeRemote', () => {
+  const two = (): RemotesFile => ({
+    version: 1,
+    dev: 'misael',
+    machines: [
+      { id: 'm1', name: 'servidor', address: 'a', clients: [{ id: 'c1', name: 'A', user: 'u1' }, { id: 'c2', name: 'B', user: 'u2' }] },
+      { id: 'm2', name: 'outro', address: 'b', clients: [{ id: 'c3', name: 'C', user: 'u3' }] },
+    ],
+    open: [connId('m1', 'c1'), connId('m2', 'c3')],
+  })
+
+  it('máquina: sai com todos os clientes e as conexões dela não reabrem', () => {
+    const r = removeRemote(two(), 'm1', null)
+    expect(r.removed).toEqual([connId('m1', 'c1'), connId('m1', 'c2')])
+    expect(r.next).toEqual({ ...two(), machines: [two().machines[1]], open: [connId('m2', 'c3')] })
+  })
+
+  it('cliente: sai só ele; a máquina e os outros clientes ficam', () => {
+    const r = removeRemote(two(), 'm1', 'c1')
+    expect(r.removed).toEqual([connId('m1', 'c1')])
+    expect(r.next.machines.map((m) => m.clients.map((c) => c.id))).toEqual([['c2'], ['c3']])
+    expect(r.next.open).toEqual([connId('m2', 'c3')])
+  })
+
+  it('id que não existe não muda nada', () => {
+    expect(removeRemote(two(), 'nada', null)).toEqual({ next: two(), removed: [] })
+    expect(removeRemote(two(), 'm1', 'c3')).toEqual({ next: two(), removed: [] })
   })
 })

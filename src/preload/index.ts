@@ -26,6 +26,7 @@ const api: GtApi = {
   remotes: {
     get: () => ipcRenderer.invoke('gt:remotes:get'),
     save: (r) => ipcRenderer.invoke('gt:remotes:save', r),
+    remove: (machineId, clientId) => ipcRenderer.invoke('gt:remotes:remove', machineId, clientId),
     connect: (id) => ipcRenderer.invoke('gt:remotes:connect', id),
     disconnect: (id) => ipcRenderer.invoke('gt:remotes:disconnect', id),
     restartDaemon: () => ipcRenderer.invoke('gt:remotes:restartDaemon'),
