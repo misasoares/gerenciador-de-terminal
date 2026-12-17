@@ -41,6 +41,26 @@ describe('ensureDaemon', () => {
   })
 })
 
+describe('recados', () => {
+  it('só a conexão de serviço pede relay no hello', async () => {
+    const { DaemonLink } = await import('../../src/main/daemon-link')
+    const p = sock()
+    const hellos: unknown[] = []
+    server = await startServer(p, (req) => {
+      if (req.t === 'hello') hellos.push(req.relay)
+      return { protocolVersion: PROTOCOL_VERSION, buildId: 'test', daemonId: 'd-1' }
+    })
+    const a = new DaemonLink({ socketPath: p, daemonScript: '', onEvent: () => {}, relay: true })
+    const b = new DaemonLink({ socketPath: p, daemonScript: '', onEvent: () => {} })
+    await a.start()
+    await b.start()
+    expect(hellos).toEqual([true, undefined])
+    expect(a.hello?.daemonId).toBe('d-1')
+    a.close()
+    b.close()
+  })
+})
+
 describe('I5: DaemonLink reconecta com um cliente só', () => {
   it('conexão que cai durante o hello não cria dois loops nem dois clientes', async () => {
     const { DaemonLink } = await import('../../src/main/daemon-link')

@@ -53,6 +53,8 @@ export class DaemonLink {
       socketPath: string
       daemonScript: string
       workspaceId?: string
+      /** conexão de serviço: leva os recados entre conexões */
+      relay?: boolean
       onEvent(e: BridgeEvent): void
       spawnDaemon?: () => void
       /** tempo limite do hello (padrão: o de um pedido comum); os testes encurtam */
@@ -129,7 +131,7 @@ export class DaemonLink {
     let hello: HelloInfo
     try {
       hello = await client.request<HelloInfo>(
-        { t: 'hello', role: 'app', version: PROTOCOL_VERSION, ...(this.o.workspaceId ? { workspaceId: this.o.workspaceId } : {}) },
+        { t: 'hello', role: 'app', version: PROTOCOL_VERSION, ...(this.o.workspaceId ? { workspaceId: this.o.workspaceId } : {}), ...(this.o.relay ? { relay: true } : {}) },
         this.o.helloTimeoutMs,
       )
     } catch (e) {
