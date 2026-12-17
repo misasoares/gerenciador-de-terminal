@@ -30,6 +30,8 @@ interface Entry {
   proc: pty.IPty
   term: Terminal
   ser: SerializeAddon
+  /** mouse no formato SGR (?1006), que o SerializeAddon não põe no retrato */
+  sgrMouse: boolean
   /** imagens que as células do painel podem citar; a janela as recebe de volta ao reconectar */
   images: Map<number, TermImage>
 }
@@ -63,8 +65,15 @@ export class PtyHost {
     const ser = new SerializeAddon()
     term.loadAddon(ser)
     const images = new Map<number, TermImage>()
-    this.entries.set(o.id, { proc, term, ser, images })
+    const entry: Entry = { proc, term, ser, images, sgrMouse: false }
+    this.entries.set(o.id, entry)
     const graphics = new GraphicsFilter((p) => fs.existsSync(p))
+    for (const final of ['h', 'l']) {
+      term.parser.registerCsiHandler({ prefix: '?', final }, (params) => {
+        if (params.includes(1006)) entry.sgrMouse = final === 'h'
+        return false // o xterm também trata
+      })
+    }
     // o parser do espelho junta a sequência mesmo quando ela chega partida entre dois pedaços de saída
     term.parser.registerOscHandler(7, (uri) => {
       this.events.cwd?.(o.id, uri)
@@ -120,7 +129,8 @@ export class PtyHost {
   serialize(id: string): string {
     const e = this.entries.get(id)
     if (!e) throw new Error(`terminal ${id} não existe`)
-    return e.ser.serialize({ scrollback: SCROLLBACK })
+    // sem o formato, depois de reconectar a janela mandaria o mouse de um jeito que o programa não entende
+    return e.ser.serialize({ scrollback: SCROLLBACK }) + (e.sgrMouse ? '\x1b[?1006h' : '')
   }
 
   images(id: string): TermImage[] {

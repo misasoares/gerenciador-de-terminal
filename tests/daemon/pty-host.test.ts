@@ -72,4 +72,14 @@ describe('PtyHost', () => {
     expect(host.serialize('i')).toContain(cell)
     expect(out.get('i')).not.toContain('\x1b_G')
   })
+
+  it('o retrato leva o formato do mouse que o programa ligou', async () => {
+    const { host, out } = make()
+    host.spawn({ id: 'm', shell: '/bin/sh', args: ['-c', "printf '\\033[?1003h\\033[?1006hligado'; read x; printf '\\033[?1006ldesligado'; sleep 30"], cwd: '/', cols: 80, rows: 24, env })
+    await waitFor(() => out.get('m')?.includes('ligado'))
+    expect(host.serialize('m')).toContain('\x1b[?1006h')
+    host.write('m', '\r')
+    await waitFor(() => out.get('m')?.includes('desligado'))
+    expect(host.serialize('m')).not.toContain('\x1b[?1006h')
+  })
 })
