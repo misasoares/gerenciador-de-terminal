@@ -23,6 +23,15 @@ function Summary({ s }: { s: ProjectItem['summary'] }) {
   )
 }
 
+/** "#13": o número que serve para chamar a sessão num recado */
+function SessionNumber({ n }: { n: number }) {
+  return (
+    <span className="sb-num" title={`Sessão ${n}`}>
+      #{n}
+    </span>
+  )
+}
+
 function SessionRow({ s, outside }: { s: SessionItem; outside?: boolean }) {
   const focused = useUi((st) => st.focusedPaneId === s.paneId)
   const cls = ['sb-session', focused && 'focused', !s.alive && 'dead', s.hidden && 'hidden'].filter(Boolean).join(' ')
@@ -51,6 +60,7 @@ function SessionRow({ s, outside }: { s: SessionItem; outside?: boolean }) {
       </motion.span>
       {s.color && <span className="sb-color" style={{ background: s.color }} />}
       <span className="sb-label">{s.label}</span>
+      {s.number !== null && <SessionNumber n={s.number} />}
       {s.hidden && <span className="sb-tag">oculta</span>}
       {s.floating && (
         <span className="sb-tag" title="numa janela flutuante">
@@ -283,6 +293,7 @@ function OtherWorkspaceItem({ w }: { w: OtherWorkspace }) {
               <div key={p.id} className="sb-session" onClick={() => goTo(w.id, p.id)} title={`Ir para ${p.label} em ${w.name}`}>
                 <span className="dot">{(p.status && STATUS_DOT[p.status]) || '›'}</span>
                 <span className="sb-label">{p.label}</span>
+                {p.number !== undefined && <SessionNumber n={p.number} />}
               </div>
             ))}
           </div>

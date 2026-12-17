@@ -12,6 +12,8 @@ describe('findSession', () => {
   it('número, nome, título e parte', () => {
     expect(id('4')).toBe(4)
     expect(id('sessão 4')).toBe(4)
+    expect(id('#4')).toBe(4)
+    expect(id('sessão #4')).toBe(4)
     expect(id('CHECKOUT')).toBe(4)
     expect(id('sessao imagens do chat no terminal')).toBe(9)
     expect(id('chat no term')).toBe(9)

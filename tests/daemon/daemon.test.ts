@@ -746,7 +746,7 @@ describe('Daemon', () => {
     const w = st.workspaces.find((x) => x.id === id)!
     const seqOf = (pid: string) => other.state()!.panes.find((p) => p.id === pid)!.seq
     expect(w.tabs).toEqual([
-      { id: 't1', name: 'Back', panes: [{ id: a, label: 'api', status: null }, { id: b, label: `sessão ${seqOf(b)}`, status: 'needs-you' }] },
+      { id: 't1', name: 'Back', panes: [{ id: a, label: 'api', number: seqOf(a), status: null }, { id: b, label: `sessão ${seqOf(b)}`, status: 'needs-you' }] },
     ])
     expect(w.hidden).toEqual([{ id: c, label: `terminal ${seqOf(c)}`, status: null }])
   })

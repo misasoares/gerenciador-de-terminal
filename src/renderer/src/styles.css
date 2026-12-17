@@ -193,6 +193,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 .sb-session.hidden { font-style: italic; color: var(--fg-dim); border: 1px dashed var(--border-input); border-radius: var(--radius-md); margin: 1px 6px 1px 32px; padding-left: 5px; }
 .sb-session .dot { width: 16px; text-align: center; font-size: var(--text-xs); }
 .sb-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-num { flex: none; font-size: var(--text-xs); color: var(--fg-dim); }
 .sb-tag { font-size: var(--text-xs); color: var(--fg-dim); }
 .sb-tab { margin-left: auto; font-size: var(--text-xs); min-width: 16px; text-align: center; color: var(--fg-dim); }
 .sb-add { margin: 10px 10px 0; background: none; border: 1px dashed var(--border-input); color: var(--fg-dim); }
@@ -283,6 +284,7 @@ kbd { font-family: inherit; background: var(--bg-control); border-radius: var(--
 .term-container { background: var(--term-bg, var(--bg)); }
 .ph-label { font-weight: 600; max-width: 260px; overflow: hidden; text-overflow: ellipsis; cursor: text; }
 .ph-label.colored { align-self: stretch; display: flex; align-items: center; padding: 0 8px; }
+.ph-num { flex: none; font-size: var(--text-xs); color: var(--fg-dim); }
 .ph-rename { width: 180px; background: var(--bg-input); color: var(--fg); border: 1px solid var(--accent); border-radius: var(--radius-sm); font: inherit; }
 .sb-color { width: 8px; height: 8px; border-radius: var(--radius-sm); flex-shrink: 0; }
 .text-input { background: var(--bg-input); color: var(--fg); border: 1px solid var(--border-input); border-radius: var(--radius-md); padding: 5px; font: inherit; }

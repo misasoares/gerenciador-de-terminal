@@ -19,8 +19,12 @@ describe('headerView', () => {
     const h = headerView(pane({ worktreePath: '/r/api/.claude/worktrees/auth', accountId: 'mslabs', claude: { sessionId: 's', agent: 'claude' as const, status: 'needs-you', statusSince: 0, title: null, transcriptPath: null } }), app)
     expect(h).toEqual({
       project: 'api', worktree: 'auth', isMainWorktree: false, branch: 'feat/auth', changed: 5, ahead: 2, behind: 0,
-      hasUpstream: false, status: 'needs-you', hibernatedSince: null, account: { label: 'mslabs', color: '#c586c0' }, warning: null, label: 'sessão 1', projectColor: null, sessionColor: null, worktreeInferred: false, shellWorktree: null,
+      hasUpstream: false, status: 'needs-you', hibernatedSince: null, account: { label: 'mslabs', color: '#c586c0' }, warning: null, label: 'sessão 1', number: null, projectColor: null, sessionColor: null, worktreeInferred: false, shellWorktree: null,
     })
+  })
+
+  it('número da sessão aparece junto do nome ou do título', () => {
+    expect(headerView(pane({ seq: 13, name: 'checkout' }), app)).toMatchObject({ label: 'checkout', number: 13 })
   })
 
   it('principal, terminal comum, aviso de fetch', () => {

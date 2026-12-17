@@ -521,6 +521,7 @@ export class Daemon {
         const item = (r: (typeof live)[number]) => ({
           id: r.id,
           label: this.persisted.paneMeta[r.id]?.name ?? (r.claude || r.hibernated ? (r.claude?.title ?? r.hibernated?.title ?? `sessão ${r.seq}`) : `terminal ${r.seq}`),
+          ...(this.persisted.paneMeta[r.id]?.name ?? r.claude?.title ?? r.hibernated?.title ? { number: r.seq } : {}),
           status: r.claude?.status ?? null,
         })
         const byId = new Map(live.map((r) => [r.id, r]))

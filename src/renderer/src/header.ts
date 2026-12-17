@@ -33,6 +33,8 @@ export interface HeaderView {
   account: { label: string; color: string } | null
   warning: string | null
   label: string
+  /** número da sessão, para chamá-la por ele; null quando o rótulo já o mostra */
+  number: number | null
   /** cor do projeto (bloco do projeto) */
   projectColor: string | null
   /** cor da sessão (bloco do nome da sessão) */
@@ -41,6 +43,11 @@ export interface HeaderView {
   worktreeInferred: boolean
   /** rótulo da worktree do shell quando há dedução */
   shellWorktree: string | null
+}
+
+/** número da sessão quando o rótulo é o nome ou o título; null quando ele já diz "sessão N" */
+export function sessionNumber(p: PaneView): number | null {
+  return p.alive && (p.name ?? p.claude?.title ?? p.hibernated?.title) ? p.seq : null
 }
 
 export function worktreeLabel(w: { path: string; isMain: boolean }): string {
@@ -70,6 +77,7 @@ export function headerView(pane: PaneView, app: Pick<AppState, 'projects' | 'acc
     account: account ? { label: account.label, color: account.color } : null,
     warning: git?.error ?? project?.fetchError ?? null,
     label: (pane.leader ? '👑 ' : '') + (pane.name ?? pane.claude?.title ?? pane.hibernated?.title ?? (pane.claude || pane.hibernated ? `sessão ${pane.seq}` : `terminal ${pane.seq}`)),
+    number: sessionNumber(pane),
     projectColor: project?.color ?? null,
     sessionColor: pane.color,
     worktreeInferred: !!pane.worktreeInferred,

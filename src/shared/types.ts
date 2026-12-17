@@ -245,6 +245,8 @@ export interface WorkspaceSummary {
 export interface WorkspacePane {
   id: string
   label: string
+  /** número da sessão; ausente quando o rótulo já o mostra */
+  number?: number
   status: SessionStatus | null
 }
 

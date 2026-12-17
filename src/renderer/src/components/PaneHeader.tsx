@@ -84,6 +84,11 @@ export function PaneHeader({ pane, compact, onAddProject }: { pane: PaneView; co
             {h.label}
           </span>
         )}
+        {!renaming && h.number !== null && (
+          <span className="ph-num" title={`Sessão ${h.number}`}>
+            #{h.number}
+          </span>
+        )}
         {/* à direita, fixos: nunca somem por falta de espaço */}
         <span className="ph-fixed">
           {h.status !== 'shell' && <span className="ph-status">{STATUS_DOT[h.status]}</span>}

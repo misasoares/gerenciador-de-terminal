@@ -1,10 +1,12 @@
 import type { AppState, GitStatus, PaneView, SessionStatus } from '../../shared/types'
-import { displayStatus, worktreeLabel, type DisplayStatus } from './header'
+import { displayStatus, sessionNumber, worktreeLabel, type DisplayStatus } from './header'
 import { leaves } from './layout'
 
 export interface SessionItem {
   paneId: string
   label: string
+  /** número da sessão; null quando o rótulo já o mostra */
+  number: number | null
   status: DisplayStatus
   alive: boolean
   cwd: string
@@ -56,7 +58,7 @@ export function buildSidebar(app: AppState): { projects: ProjectItem[]; outside:
   const toItem = (p: PaneView): SessionItem => {
     const tab = tabOf.get(p.id) ?? null
     const floating = app.floating.includes(p.id)
-    return { paneId: p.id, label: sessionLabel(p), status: displayStatus(p), alive: p.alive, cwd: p.cwd, tab, hidden: p.alive && tab === null && !floating, floating, color: p.color }
+    return { paneId: p.id, label: sessionLabel(p), number: sessionNumber(p), status: displayStatus(p), alive: p.alive, cwd: p.cwd, tab, hidden: p.alive && tab === null && !floating, floating, color: p.color }
   }
   const used = new Set<string>()
   const projects = app.projects.map((p): ProjectItem => {

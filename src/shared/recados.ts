@@ -100,7 +100,7 @@ const listText = (l: RecadoSession[]): string => l.map(sessionText).join(', ')
 export function findSession(list: RecadoSession[], query: string | null): { ok: true; session: RecadoSession } | { ok: false; motivo: string } {
   if (list.length === 0) return { ok: false, motivo: 'nenhuma sessão de agente aberta' }
   const said = (query ?? '').trim()
-  const q = normalizeText(said).replace(/^sessao /, '')
+  const q = normalizeText(said).replace(/^sessao /, '').replace(/^#(?=\d+$)/, '')
   if (!q) {
     if (list.length === 1) return { ok: true, session: list[0] }
     return { ok: false, motivo: `diga a sessão. Sessões abertas: ${listText(list)}` }

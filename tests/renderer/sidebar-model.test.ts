@@ -37,6 +37,12 @@ describe('buildSidebar', () => {
     expect(m.outside.map((s) => s.paneId)).toEqual(['p4'])
   })
 
+  it('número da sessão: separado quando o rótulo é nome ou título; null quando o rótulo já o mostra', () => {
+    expect(buildSidebar(app).projects[0].worktrees[0].sessions.map((s) => s.number)).toEqual([1, null, null])
+    const named = { ...app, panes: [pane('p13', { name: 'checkout', claude: claude('idle') }), pane('p14', { name: 'x', alive: false })] }
+    expect(buildSidebar(named).projects[0].worktrees[0].sessions.map((s) => [s.label, s.number])).toEqual([['checkout', 13], ['encerrado 14', null]])
+  })
+
   it('rótulo de painel encerrado', () => {
     expect(sessionLabel(pane('p7', { alive: false }))).toBe('encerrado 7')
   })
