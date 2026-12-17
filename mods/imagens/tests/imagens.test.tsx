@@ -30,18 +30,37 @@ test('grupo aberto não repete: cada ferramenta desenha a sua', async ($, on) =>
   await ui.unmount()
 })
 
-test('imagem enviada ao usuário aparece grande', async ($, on) => {
+const sent = (component: 'ToolUse' | 'ToolResult', names: string[]) => ({
+  plugin: 'imagens', component, requestId: 't', surface: 'terminal', viewport: { columns: 100, rows: 40 },
+  props: {
+    tool_use_id: 't', tool: 'SendUserFile', isErrored: false,
+    ...(component === 'ToolUse' ? { input: { files: names, status: 'normal' }, isRunning: false, isInterrupted: false } : {}),
+    output: { attachments: [...names.map(n => ({ path: `/a/${n}`, size: 1, isImage: true, image_width: 1600, image_height: 900 })), { path: '/a/doc.pdf', size: 1, isImage: false }] },
+  },
+}) as any
+
+test('imagem enviada ao usuário aparece grande, embaixo da legenda', async ($, on) => {
   on('ui.render', engine)
-  const ui = await $.ui.mount({
-    plugin: 'imagens', component: 'ToolUse', requestId: 't', surface: 'terminal', viewport: { columns: 100, rows: 40 },
-    props: {
-      tool_use_id: 't', tool: 'SendUserFile', input: { files: ['folha.png'], status: 'normal' }, isRunning: false, isErrored: false, isInterrupted: false,
-      output: { attachments: [{ path: '/a/folha.png', size: 1, isImage: true, image_width: 1600, image_height: 900 }, { path: '/a/doc.pdf', size: 1, isImage: false }] },
-    },
-  } as any)
+  const ui = await $.ui.mount(sent('ToolResult', ['folha.png']))
   const images = await ui.findAll({ type: 'Image' })
   expect(images).toHaveLength(1)
   expect((images[0] as any).props.rows).toBe(20)
+  await ui.unmount()
+})
+
+test('a linha da chamada, que fica acima da legenda, não repete as enviadas', async ($, on) => {
+  on('ui.render', engine)
+  const ui = await $.ui.mount(sent('ToolUse', ['folha.png']))
+  expect(await ui.findAll({ type: 'Image' })).toHaveLength(0)
+  await ui.unmount()
+})
+
+test('várias enviadas ficam menores, para caberem na tela', async ($, on) => {
+  on('ui.render', engine)
+  const ui = await $.ui.mount(sent('ToolResult', ['1.jpg', '2.jpg', '3.jpg', '4.jpg', '5.jpg']))
+  const images = await ui.findAll({ type: 'Image' })
+  expect(images).toHaveLength(5)
+  expect(images.every((i: any) => i.props.rows <= 12 && i.props.columns <= 44)).toBe(true)
   await ui.unmount()
 })
 

@@ -61,8 +61,8 @@ async function draw($: any, e: any, next: any, calls: Call[]) {
         </Box>
       )}
       {sent.length > 0 && (
-        <Box flexDirection="column" paddingLeft={2}>
-          {sent.map((p, i) => picture(p, 100 + i, 72, 20))}
+        <Box flexWrap="wrap" columnGap={1} paddingLeft={2}>
+          {sent.map((p, i) => (sent.length === 1 ? picture(p, 100 + i, 72, 20) : picture(p, 100 + i, 44, 12)))}
         </Box>
       )}
     </Box>
@@ -124,5 +124,8 @@ export const register: Register = on => {
 
   // várias ferramentas resumidas numa linha; aberta, cada uma vira um ToolUse e desenha a sua
   on('ui.render', { component: 'ToolGroup' }, ($, e, next) => (e.props.isExpanded ? next(e) : draw($, e, next, e.props.calls as any)))
-  on('ui.render', { component: 'ToolUse' }, ($, e, next) => draw($, e, next, [e.props as any]))
+  // as enviadas ao usuário saem no resultado: a linha da chamada fica acima da legenda e da lista de arquivos
+  on('ui.render', { component: 'ToolUse' }, ($, e, next) => (e.props.tool === 'SendUserFile' ? next(e) : draw($, e, next, [e.props as any])))
+  on('ui.render', { component: 'ToolResult' }, ($, e, next) =>
+    e.props.tool === 'SendUserFile' ? draw($, e, next, [{ ...(e.props as any), input: undefined, isRunning: false }]) : next(e))
 }
