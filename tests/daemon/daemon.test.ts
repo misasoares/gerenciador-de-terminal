@@ -11,6 +11,7 @@ import { buildPaneEnv } from '../../src/daemon/panes'
 import { DEFAULT_SETTINGS, type TerminalSettings } from '../../src/shared/settings'
 import { connectApp } from '../helpers/app-client'
 import { RpcClient } from '../../src/shared/rpc-client'
+import { fakeAgentEnv, fakeTeamEnv, hook, opts } from '../helpers/daemon'
 import { makeRepo, type TestRepo } from '../helpers/repo'
 import { runWithInput } from '../helpers/run'
 import { projectDirName } from '../../src/daemon/conversations/files'
@@ -30,28 +31,6 @@ afterEach(async () => {
   repo = null
 })
 
-function opts(home: string, extra: Partial<DaemonOptions> = {}): DaemonOptions {
-  const userHome = path.join(home, 'user')
-  fs.mkdirSync(userHome, { recursive: true })
-  return {
-    home,
-    socketPath: path.join(home, 'd.sock'),
-    stateFile: path.join(home, 'state.json'),
-    hookScriptPath: path.join(home, 'bin', 'gt-hook'),
-    userHome,
-    shell: '/bin/sh',
-    shellArgs: [],
-    env: { PATH: process.env.PATH, HOME: userHome, ELECTRON_RUN_AS_NODE: '1', CLAUDECODE: '1', CLAUDE_CONFIG_DIR: '/x', GT_PANE_ID: 'herdado' },
-    pollMs: 60_000,
-    gitPollMs: 500,
-    fetchIntervalMs: 3_600_000,
-    conflictsDebounceMs: 5000,
-    // o hook() dos testes roda o gt-hook fora de qualquer painel
-    snapshotProcs: null,
-    ...extra,
-  }
-}
-
 async function boot(extra: Partial<DaemonOptions> = {}, home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gt-d-')))) {
   const o = opts(home, extra)
   const d = await Daemon.start(o)
@@ -70,12 +49,6 @@ async function enableHibernate(app: Awaited<ReturnType<typeof connectApp>>) {
   await app.client.request({ t: 'settings.save', settings: { ...settings, hibernate: { ...settings.hibernate, enabled: true } } })
 }
 
-function hook(o: DaemonOptions, paneId: string, payload: Record<string, unknown>, configDir?: string) {
-  return runWithInput('/bin/sh', [o.hookScriptPath], JSON.stringify(payload), {
-    PATH: '/usr/bin:/bin', GT_PANE_ID: paneId, GT_SOCKET: o.socketPath, ...(configDir ? { CLAUDE_CONFIG_DIR: configDir } : {}),
-  })
-}
-
 function fakeClaudeConv(o: DaemonOptions, cwd: string, id: string, text = 'oi'): string {
   const f = path.join(o.userHome, '.claude', 'projects', projectDirName(cwd), `${id}.jsonl`)
   fs.mkdirSync(path.dirname(f), { recursive: true })
@@ -90,29 +63,6 @@ function fakeCodexConv(o: DaemonOptions, cwd: string, id: string): string {
   const msg = { type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'oi' }] } }
   fs.writeFileSync(f, JSON.stringify(meta) + '\n' + JSON.stringify(msg) + '\n')
   return f
-}
-
-/** `claude` falso no PATH: imprime os argumentos e espera; sai com SIGTERM */
-function fakeAgentEnv(home: string): Record<string, string> {
-  const bin = path.join(home, 'fakebin')
-  fs.mkdirSync(bin, { recursive: true })
-  fs.writeFileSync(path.join(bin, 'claude'), "#!/bin/sh\necho \"fake-claude $*\"\ntrap 'exit 143' TERM\nwhile :; do sleep 0.2; done\n", { mode: 0o755 })
-  return { PATH: `${bin}:${process.env.PATH}`, HOME: path.join(home, 'user') }
-}
-
-/** agentes falsos de verdade no painel (claude-mslabs e codex): a entrega só digita com a CLI na frente do shell */
-function fakeTeamEnv(): Record<string, string> {
-  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gt-f-')))
-  const env = fakeAgentEnv(home)
-  const bin = path.join(home, 'fakebin')
-  // lê a entrada em modo raw, como uma CLI de verdade, e ecoa: no modo canônico do tty a colagem longa se perde
-  const reader = '#!/bin/sh\nstty raw -echo 2>/dev/null\necho fake-pronto\nwhile :; do cat || sleep 0.2; done\n'
-  const team = path.join(home, 'teambin')
-  fs.mkdirSync(team)
-  fs.writeFileSync(path.join(team, 'claude'), reader, { mode: 0o755 })
-  fs.writeFileSync(path.join(bin, 'claude-mslabs'), `#!/bin/sh\nexec "${path.join(team, 'claude')}" "$@"\n`, { mode: 0o755 })
-  fs.writeFileSync(path.join(bin, 'codex'), reader, { mode: 0o755 })
-  return env
 }
 
 async function leaderIn(repoDir: string, extra: Partial<DaemonOptions> = {}) {

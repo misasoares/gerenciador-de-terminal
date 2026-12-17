@@ -40,6 +40,7 @@ export class Mailbox {
   private items: TeamMessage[]
   /** sendo digitadas agora: não vencem nem são canceladas */
   private held = new Set<string>()
+  onDelivered: ((m: TeamMessage) => void) | null = null
   /** toda passagem para 'falhou' */
   onFail: ((m: TeamMessage) => void) | null = null
 
@@ -74,6 +75,7 @@ export class Mailbox {
     m.deliveredAt = this.now()
     this.trim()
     this.onChange()
+    this.onDelivered?.(m)
   }
 
   hold(id: string): void {

@@ -34,6 +34,8 @@ export interface RecadoWire {
   /** só em pedido: a sessão como o usuário disse; null = a única aberta */
   sessao: string | null
   text: string
+  /** só em aviso: id do recado que não foi entregue */
+  sobre?: string
 }
 
 export type DeliverResult = { ok: true; state: 'entregue' | 'na-fila'; sessao: string } | { ok: false; motivo: string }
@@ -46,6 +48,8 @@ export interface RecadoRecord {
   direction: 'enviado' | 'recebido'
   /** painel deste daemon */
   paneId: string
+  /** o painel deste daemon, já escrito: "sessão 13 (AgenSuite)" */
+  sessao: string
   /** o outro lado */
   peer: { daemonId: string; name: string; sessao: string }
   text: string

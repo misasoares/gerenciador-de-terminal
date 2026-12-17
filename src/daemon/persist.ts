@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { Account, AgentKind, Layout, ProjectConfig, ResumeEntry, FilePaneMeta, FloatPrefs, Workspace } from '../shared/types'
 import { migrateAccounts } from './accounts'
+import type { RecadoRecord } from '../shared/recados'
 import type { TeamMessage } from './team/mailbox'
 import type { TeamLogEntry } from './team/log'
 import { DEFAULT_SETTINGS, normalizeSettings, type TerminalSettings } from '../shared/settings'
@@ -55,6 +56,10 @@ export interface Persisted {
   mailbox: TeamMessage[]
   /** eventos e SendMessage do grupo da equipe */
   teamLog: TeamLogEntry[]
+  /** identidade deste daemon nos recados entre conexões; '' = ainda sem (o daemon cria) */
+  daemonId: string
+  /** recados entre conexões, dos dois sentidos */
+  recados: RecadoRecord[]
 }
 
 export function defaultPersisted(): Persisted {
@@ -77,6 +82,8 @@ export function defaultPersisted(): Persisted {
     askOnCloseWindow: true,
     mailbox: [],
     teamLog: [],
+    daemonId: '',
+    recados: [],
   }
 }
 
@@ -117,6 +124,8 @@ export function loadPersisted(file: string): Persisted {
         ? parsed.mailbox.filter((m) => !!m && typeof m.id === 'string' && typeof m.to === 'string').map((m) => ({ ...m, team: m.team ?? null, body: m.body ?? m.text }))
         : [],
       teamLog: Array.isArray(parsed.teamLog) ? parsed.teamLog.filter((e) => !!e && typeof e.id === 'string' && typeof e.team === 'string') : [],
+      daemonId: typeof parsed.daemonId === 'string' ? parsed.daemonId : '',
+      recados: Array.isArray(parsed.recados) ? parsed.recados.filter((r) => !!r && typeof r.id === 'string' && typeof r.paneId === 'string' && typeof r.peer?.daemonId === 'string') : [],
     })
   } catch {
     fs.renameSync(file, `${file}.corrupt-${Date.now()}`)

@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import os from 'node:os'
 import { PROTOCOL_VERSION, type ClientRequest } from '../shared/protocol'
+import type { RecadoSession } from '../shared/recados'
 import { DEFAULT_FLOAT, type AgentKind, type AppState, type ConflictReport, type LayoutNode, type ResumeEntry, type Workspace } from '../shared/types'
 import { analyzeConflicts } from './conflicts'
 import { normalizeSettings } from '../shared/settings'
@@ -35,6 +36,8 @@ import { Hibernator } from './hibernator'
 import { Deliverer, type DeliveryPane } from './team/delivery'
 import { leaderBriefing } from './team/briefing'
 import { Mailbox } from './team/mailbox'
+import { RecadoBook } from './recados/book'
+import { Recados } from './recados/recados'
 import { TeamLog } from './team/log'
 import { buildFeed } from './team/feed'
 import { nativeMessage, statusEvent } from './team/events'
@@ -121,6 +124,8 @@ export class Daemon {
   private hibernator!: Hibernator
   private hibernateTimer: NodeJS.Timeout | null = null
   private mailbox!: Mailbox
+  private recadoBook!: RecadoBook
+  private recados!: Recados
   private teamLog!: TeamLog
   private deliverer: Deliverer | null = null
   private deliveryTimer: NodeJS.Timeout | null = null
@@ -315,6 +320,20 @@ export class Daemon {
       this.changed()
       this.teamChanged()
     })
+    if (!p.daemonId) p.daemonId = randomUUID()
+    this.recadoBook = new RecadoBook(p.recados, () => this.changed())
+    this.recados = new Recados({
+      mailbox: this.mailbox,
+      book: this.recadoBook,
+      sessions: () => this.panes.records().filter((r) => r.alive && r.claude).map((r) => this.recadoSession(r)),
+      session: (id) => {
+        const r = this.panes.get(id)
+        return r?.alive ? this.recadoSession(r) : null
+      },
+      deliverNow: () => this.tickDelivery(),
+    })
+    this.mailbox.onDelivered = (m) => this.recados.delivered(m)
+    this.mailbox.onFail = (m) => this.recados.failed(m)
     this.teamLog = new TeamLog(p.teamLog, () => {
       this.changed()
       this.teamChanged()
@@ -338,7 +357,10 @@ export class Daemon {
         return findAgent(procs, pid) !== null && foregroundOf(procs, pid)?.pid !== pid
       },
     })
-    this.deliveryTimer = setInterval(() => this.tickDelivery(), 1000)
+    this.deliveryTimer = setInterval(() => {
+      this.mailbox.expire()
+      this.tickDelivery()
+    }, 1000)
     this.hookWarnings = this.checkHookTargets()
     this.server = await startServer(this.o.socketPath, (req, conn) => this.handle(req, conn), {
       outbox: this.o.outbox,
@@ -467,6 +489,7 @@ export class Daemon {
       ...this.persisted,
       mailbox: this.mailbox.all(),
       teamLog: this.teamLog.all(),
+      recados: this.recadoBook.all(),
       // raiz = espaço principal, para quem voltar a uma versão sem espaços
       layout: main.layout,
       resumable: main.resumable,
@@ -565,6 +588,10 @@ export class Daemon {
 
   private agentOf(r: PaneRecord): AgentKind {
     return r.claude?.agent ?? this.persisted.accounts.find((a) => a.id === (r.launchedAccountId ?? r.accountId))?.agent ?? 'claude'
+  }
+
+  private recadoSession(r: PaneRecord): RecadoSession {
+    return { paneId: r.id, numero: r.seq, nome: this.persisted.paneMeta[r.id]?.name ?? null, titulo: r.claude?.title ?? r.hibernated?.title ?? null, status: r.claude?.status ?? null }
   }
 
   private deliveryPane(id: string): DeliveryPane | null {
@@ -1015,7 +1042,7 @@ export class Daemon {
           const machine = this.machine.view()
           if (machine) setImmediate(() => conn.send({ t: 'machine', machine }))
         }
-        return { protocolVersion: PROTOCOL_VERSION, buildId: BUILD_ID, appVersion: APP_VERSION }
+        return { protocolVersion: PROTOCOL_VERSION, buildId: BUILD_ID, appVersion: APP_VERSION, daemonId: this.persisted.daemonId }
       case 'state.get':
         return this.buildState(conn.workspaceId)
       case 'hook':
@@ -1123,6 +1150,14 @@ export class Daemon {
         this.changed()
         return null
       }
+      case 'recado.sessions':
+        return this.recados.sessions()
+      case 'recado.deliver':
+        return this.recados.deliver(req.wire)
+      case 'recado.list':
+        return this.recados.list()
+      case 'recado.cancel':
+        return this.recados.cancel(req.id)
       case 'team.feed':
         return this.teamFeed(req.leaderId)
       case 'team.say':
