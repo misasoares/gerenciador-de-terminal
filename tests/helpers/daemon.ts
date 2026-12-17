@@ -48,7 +48,16 @@ export function fakeTeamEnv(): Record<string, string> {
   const env = fakeAgentEnv(home)
   const bin = path.join(home, 'fakebin')
   // lê a entrada em modo raw, como uma CLI de verdade, e ecoa: no modo canônico do tty a colagem longa se perde
-  const reader = '#!/bin/sh\nstty raw -echo 2>/dev/null\necho fake-pronto\nwhile :; do cat || sleep 0.2; done\n'
+  // no SIGTERM devolve o terminal ao modo normal, como as CLIs de verdade: em modo raw o dash não aceita o Enter seguinte
+  const reader = [
+    '#!/bin/sh',
+    'exec 3<&0',
+    'stty raw -echo 2>/dev/null',
+    "trap 'kill $c 2>/dev/null; stty sane <&3 2>/dev/null; exit 143' TERM",
+    'echo fake-pronto',
+    'while :; do cat <&3 & c=$!; wait $c; sleep 0.2; done',
+    '',
+  ].join('\n')
   const team = path.join(home, 'teambin')
   fs.mkdirSync(team)
   fs.writeFileSync(path.join(team, 'claude'), reader, { mode: 0o755 })
