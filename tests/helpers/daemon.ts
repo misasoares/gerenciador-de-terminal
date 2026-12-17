@@ -69,12 +69,12 @@ export interface TestDaemon {
 }
 
 /** daemon de verdade com agentes falsos nos painéis; quem chama encerra com d.stop(true) */
-export async function bootTeamDaemon(home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gt-r-')))): Promise<TestDaemon> {
-  const o = opts(home, { env: fakeTeamEnv() })
+export async function bootTeamDaemon(home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gt-r-'))), extra: Partial<DaemonOptions> = {}): Promise<TestDaemon> {
+  const o = opts(home, { env: fakeTeamEnv(), ...extra })
   const d = await Daemon.start(o)
   const app = await connectApp(o.socketPath)
   await app.client.request({ t: 'accounts.save', accounts: DEFAULT_ACCOUNTS })
-  const ev = (paneId: string, hook_event_name: string) => hook(o, paneId, { hook_event_name, session_id: `s-${paneId}`, cwd: home, ...(hook_event_name === 'SessionStart' ? { source: 'startup' } : {}) })
+  const ev = (paneId: string, hook_event_name: string) => hook(o, paneId, { hook_event_name, session_id: paneId, cwd: home, ...(hook_event_name === 'SessionStart' ? { source: 'startup' } : {}) })
   const status = (paneId: string, s: string) => app.waitState((x) => x.panes.find((p) => p.id === paneId)?.claude?.status === s)
   return {
     o, d, home, app,

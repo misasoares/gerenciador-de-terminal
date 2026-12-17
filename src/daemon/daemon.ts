@@ -328,7 +328,7 @@ export class Daemon {
       mailbox: this.mailbox,
       book: this.recadoBook,
       relay: this.relay,
-      sessions: () => this.panes.records().filter((r) => r.alive && r.claude).map((r) => this.recadoSession(r)),
+      sessions: () => this.panes.records().filter((r) => r.alive && (r.claude || r.hibernated || r.waking)).map((r) => this.recadoSession(r)),
       session: (id) => {
         const r = this.panes.get(id)
         return r?.alive ? this.recadoSession(r) : null
@@ -362,6 +362,7 @@ export class Daemon {
     })
     this.deliveryTimer = setInterval(() => {
       this.mailbox.expire()
+      this.wakeForRecados()
       this.tickDelivery()
     }, 1000)
     this.hookWarnings = this.checkHookTargets()
@@ -592,6 +593,14 @@ export class Daemon {
 
   private agentOf(r: PaneRecord): AgentKind {
     return r.claude?.agent ?? this.persisted.accounts.find((a) => a.id === (r.launchedAccountId ?? r.accountId))?.agent ?? 'claude'
+  }
+
+  /** recado na fila de uma sessão hibernada: acorda, e a entrega espera o agente voltar */
+  private wakeForRecados(): void {
+    for (const r of this.panes.records()) {
+      if (!r.hibernated || !this.mailbox.queued(r.id).some((m) => m.kind === 'externo')) continue
+      this.hibernator?.wake(r.id).catch((e) => console.error('não consegui acordar a sessão do recado', e))
+    }
   }
 
   private recadoSession(r: PaneRecord): RecadoSession {

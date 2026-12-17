@@ -13,7 +13,7 @@ export interface RecadosDeps {
   mailbox: Mailbox
   book: RecadoBook
   relay: Relay
-  /** sessões de agente abertas, de todos os espaços */
+  /** sessões de agente abertas (hibernadas também: acordam para receber), de todos os espaços */
   sessions(): RecadoSession[]
   /** painel vivo, com ou sem agente na frente */
   session(paneId: string): RecadoSession | null
@@ -79,7 +79,7 @@ export class Recados {
     const to = { ...r.peer, sessao: r.sessao }
     // um aviso de falha pode ter chegado antes
     this.d.book.update(id, { peer: to, ...(this.d.book.get(id)?.state === 'incerto' ? { state: r.state } : {}) })
-    const busy = r.state === 'na-fila' ? { aviso: 'a sessão está ocupada; o recado entra quando ela parar, em até 10 minutos' } : {}
+    const busy = r.state === 'na-fila' ? { aviso: 'a sessão está ocupada ou acordando; o recado entra quando ela parar, em até 10 minutos' } : {}
     return { id, estado: r.state, para: `${to.name}, ${to.sessao}`, ...busy }
   }
 

@@ -85,11 +85,12 @@ Regras:
 
 - **Sem duplicar:** o id nasce na origem. O destino guarda os ids recebidos e ignora repetidos, inclusive com dois apps abertos. Se a conexão cair antes da confirmação, o app repete a entrega com o mesmo id dentro dos 15 s; depois disso a ferramenta responde que não sabe se chegou e manda conferir antes de pedir de novo.
 - **Usuário:** vale o nome do cliente no app ou o usuário Linux da conexão; o computador local é `local`. Se dois servirem, a ferramenta recusa e lista as opções com a máquina.
-- **Sessão:** procura nesta ordem: número, nome dado pelo usuário, título da conversa. Ignora maiúsculas, acentos e a palavra "sessão"; aceita parte do nome ou título se só uma sessão servir. Com mais de uma, ou nenhuma, recusa e lista as candidatas. Nunca escolhe sozinha. Só entram sessões com uma CLI de agente aberta.
+- **Sessão:** procura nesta ordem: número, nome dado pelo usuário, título da conversa. Ignora maiúsculas, acentos e a palavra "sessão"; aceita parte do nome ou título se só uma sessão servir. Com mais de uma, ou nenhuma, recusa e lista as candidatas. Nunca escolhe sozinha. Só entram sessões com uma CLI de agente aberta ou hibernada.
 - **Sem sessão informada:** se o usuário só tem uma sessão aberta, vai para ela; senão, recusa e lista.
 - **Resposta:** vai para a sessão que fez o pedido, achada pelo id. Só é aceita se o pedido existiu, e não precisa de autorização no sentido contrário.
 - **Sem espera na origem:** app fechado, destino desconectado ou sessão não encontrada, a ferramenta falha na hora e diz o motivo. Nada fica guardado para depois.
 - **Sessão ocupada:** é a única espera. O recado entra assim que ela parar, em até 10 minutos. Passou disso, é descartado e a sessão de origem recebe o aviso. O prazo vale também se o daemon reiniciar no meio.
+- **Sessão hibernada:** acorda sozinha para receber, seja pedido ou resposta, dentro dos mesmos 10 minutos.
 - **Resposta sem volta:** se a origem tiver desconectado, a ferramenta avisa, e o resultado fica visível na sessão que atendeu.
 - **Sessão encerrada:** se a sessão escolhida fechar antes da entrega, a origem recebe a falha.
 - **Laço:** no máximo 10 mensagens por conversa (pedido e respostas); depois disso, a ferramenta recusa.

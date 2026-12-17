@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import type { DaemonOptions } from '../../src/daemon/daemon'
 import { RpcClient } from '../../src/shared/rpc-client'
 import type { DeliverResult, RecadoRecord, RecadoSession, RecadoWire, RelayOp, RelayReply } from '../../src/shared/recados'
-import { bootTeamDaemon, type TestDaemon } from '../helpers/daemon'
+import type { TerminalSettings } from '../../src/shared/settings'
+import { bootTeamDaemon, hook, type TestDaemon } from '../helpers/daemon'
 import { waitFor } from '../helpers/wait'
 
 let open: TestDaemon[] = []
@@ -9,8 +11,8 @@ afterEach(async () => {
   for (const t of open) await t.d.stop(true)
   open = []
 })
-async function boot(home?: string) {
-  const t = await bootTeamDaemon(home)
+async function boot(home?: string, extra: Partial<DaemonOptions> = {}) {
+  const t = await bootTeamDaemon(home, extra)
   open.push(t)
   return t
 }
@@ -100,6 +102,21 @@ describe('recados: receber', () => {
     expect(h2.daemonId).toBe(h1.daemonId)
     expect(await deliver(u, wire('r-1'))).toMatchObject({ ok: true, state: 'entregue' })
   })
+
+  it('sessão hibernada: aparece na lista, acorda e recebe', async () => {
+    const t = await boot(undefined, { pollMs: 200, hibernateCheckMs: 100, hibernateThresholdMs: 300 })
+    const a = await t.agent('AgenSuite')
+    const { settings } = await t.app.client.request<{ settings: TerminalSettings }>({ t: 'state.get' })
+    await t.app.client.request({ t: 'settings.save', settings: { ...settings, hibernate: { ...settings.hibernate, enabled: true } } })
+    await t.app.waitState((s) => !!s.panes[0]?.hibernated && s.panes[0].claude === null)
+    // acordada, ela pode hibernar de novo antes de o teste olhar
+    await t.app.client.request({ t: 'settings.save', settings })
+    expect(await t.app.client.request<RecadoSession[]>({ t: 'recado.sessions' })).toMatchObject([{ paneId: a, nome: 'AgenSuite' }])
+    expect(await deliver(t, wire('r-1'))).toMatchObject({ ok: true, state: 'na-fila' })
+    await waitFor(() => times(t, a, 'fake-pronto') === 2)
+    await hook(t.o, a, { hook_event_name: 'SessionStart', session_id: a, cwd: t.home, source: 'resume' })
+    await waitFor(() => times(t, a, 'texto-r-1') === 1)
+  }, 20_000)
 
   it('pedido malformado vira recusa, não erro', async () => {
     const t = await boot()
