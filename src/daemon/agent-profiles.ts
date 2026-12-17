@@ -7,6 +7,8 @@ export interface McpServerSpec {
   /** binário e argumentos que sobem o gt-mcp (usados pelo Codex, que não lê o arquivo) */
   command: string
   args: string[]
+  /** pasta do mod que mostra as imagens na conversa (só o Claude carrega mods) */
+  modDir?: string
 }
 
 /** o que muda entre uma CLI e outra na hora de montar e conduzir a sessão */
@@ -29,7 +31,7 @@ const claude: AgentProfile = {
   label: 'Claude',
   nativeTeam: true,
   interruptKey: '\x1b',
-  mcpArgs: (mcp) => `--mcp-config ${shq(mcp.configPath)}`,
+  mcpArgs: (mcp) => `--mcp-config ${shq(mcp.configPath)}${mcp.modDir ? ` --plugin-dir ${shq(mcp.modDir)}` : ''}`,
   modelArgs: (model) => `--model ${shq(model)}`,
 }
 

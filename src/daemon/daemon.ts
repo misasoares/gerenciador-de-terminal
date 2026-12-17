@@ -12,6 +12,7 @@ import { APP_VERSION, BUILD_ID } from '../shared/build'
 import { buildCommand, suggestAccount, validateAccounts } from './accounts'
 import type { McpServerSpec } from './agent-profiles'
 import { GitMonitor } from './git/monitor'
+import { writeImageMod } from './image-mod'
 import { checkTargets, CLAUDE_HOOK_EVENTS, CODEX_HOOK_EVENTS, hookCommand, hookScriptName, hookTargets, installHooks, shouldWriteHookScript, writeHookScript } from './hooks'
 import { PaneManager, buildPaneEnv, type PaneRecord } from './panes'
 import { loadPersisted, savePersisted, type Persisted } from './persist'
@@ -168,8 +169,12 @@ export class Daemon {
     return path.join(this.o.home, 'mcp.json')
   }
 
+  private get imageModDir(): string {
+    return path.join(this.o.home, 'mods', 'imagens')
+  }
+
   private get mcpSpec(): McpServerSpec {
-    return { configPath: this.mcpConfigPath, command: this.o.nodeBinary ?? process.execPath, args: [this.o.mcpScriptPath ?? path.join(__dirname, 'gt-mcp.js')] }
+    return { configPath: this.mcpConfigPath, command: this.o.nodeBinary ?? process.execPath, args: [this.o.mcpScriptPath ?? path.join(__dirname, 'gt-mcp.js')], modDir: this.imageModDir }
   }
 
   private get promptsDir(): string {
@@ -228,6 +233,7 @@ export class Daemon {
         2,
       ),
     )
+    writeImageMod(this.imageModDir)
     // prompts iniciais de sessões do daemon anterior: nenhuma está viva agora
     fs.rmSync(this.promptsDir, { recursive: true, force: true })
     const p = loadPersisted(this.o.stateFile)

@@ -6,6 +6,7 @@ const mcp = { configPath: '/h/mcp.json', command: '/A pp/bin', args: ['/A pp/gt-
 describe('profileOf', () => {
   it('Claude: --mcp-config e --model', () => {
     expect(profileOf('claude').mcpArgs(mcp, 'p1', '/s.sock')).toBe(`--mcp-config '/h/mcp.json'`)
+    expect(profileOf('claude').mcpArgs({ ...mcp, modDir: '/h x/mods/imagens' }, 'p1', '/s.sock')).toBe(`--mcp-config '/h/mcp.json' --plugin-dir '/h x/mods/imagens'`)
     expect(profileOf('claude').modelArgs('sonnet')).toBe(`--model 'sonnet'`)
     expect(profileOf('claude').nativeTeam).toBe(true)
   })

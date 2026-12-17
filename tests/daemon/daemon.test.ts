@@ -761,6 +761,10 @@ describe('Daemon', () => {
       return snapshot.includes('--mcp-config') ? snapshot : null
     }, 8000)
     expect(screen).toContain(`claude-mslabs --mcp-config '${path.join(o.home, 'mcp.json')}'`)
+    expect(screen).toContain('--plugin-dir')
+    const mod = path.join(o.home, 'mods', 'imagens')
+    expect(JSON.parse(fs.readFileSync(path.join(mod, 'hooks/hooks.json'), 'utf8'))).toEqual({ modules: ['./register.tsx'] })
+    expect(fs.readFileSync(path.join(mod, 'hooks/register.tsx'), 'utf8')).toBe(fs.readFileSync('mods/imagens/hooks/register.tsx', 'utf8'))
   })
 
   it('contratar: marca de líder aparece no estado e sobrevive a reiniciar o daemon', async () => {
