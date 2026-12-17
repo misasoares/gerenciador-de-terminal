@@ -3,6 +3,8 @@ export interface HelloInfo {
   protocolVersion: number
   buildId?: string
   appVersion?: string
+  /** identidade do daemon nos recados entre conexões */
+  daemonId?: string
 }
 
 export interface MyVersion {

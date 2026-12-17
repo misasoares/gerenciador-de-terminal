@@ -1,11 +1,12 @@
+import type { RecadoWire, RelayOp, RelayReply } from './recados'
 import type { ConnState, RemoteInfo } from './remote'
 import type { Account, AgentKind, AppState, Bounds, HookPayload, Layout, FilePaneMeta, MachineDetail, MachineView } from './types'
 import type { TerminalSettings } from './settings'
 
-export const PROTOCOL_VERSION = 3
+export const PROTOCOL_VERSION = 4
 
 export type ClientRequest =
-  | { t: 'hello'; role: 'app' | 'hook'; version: number; workspaceId?: string }
+  | { t: 'hello'; role: 'app' | 'hook'; version: number; workspaceId?: string; /** conexão de serviço do app: leva recados entre daemons */ relay?: boolean }
   | { t: 'state.get' }
   | { t: 'machine.watch' }
   | { t: 'machine.unwatch' }
@@ -59,6 +60,14 @@ export type ClientRequest =
   | { t: 'workspace.list' }
   | { t: 'workspace.setAskOnClose'; ask: boolean }
   | { t: 'pane.moveWorkspace'; paneId: string; to: string }
+  /** resposta do app a um relay.request */
+  | { t: 'relay.result'; id: string; reply: RelayReply }
+  /** sessões de agente abertas → RecadoSession[] */
+  | { t: 'recado.sessions' }
+  /** entrega vinda de outra conexão → DeliverResult (recusa de negócio não vira erro) */
+  | { t: 'recado.deliver'; wire: RecadoWire }
+  | { t: 'recado.list' }
+  | { t: 'recado.cancel'; id: string }
 
 /** id 0 = sem resposta (fire-and-forget) */
 export interface RequestEnvelope {
@@ -78,6 +87,8 @@ export type ServerMessage =
   | { t: 'team.changed' }
   /** o daemon pulou dados deste painel (a janela não acompanhava): a janela deve refazer o pane.attach */
   | { t: 'pane.resync'; paneId: string }
+  /** o daemon pede ao app que leve um recado a outra conexão; a resposta vem em relay.result */
+  | { t: 'relay.request'; id: string; req: RelayOp }
 
 /** eventos que o processo principal do Electron entrega ao renderer */
 export type BridgeEvent =
