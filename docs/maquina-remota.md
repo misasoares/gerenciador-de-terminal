@@ -65,6 +65,33 @@ O daemon da máquina roda a mesma versão do seu app. Depois de atualizar o Mac:
 - com sessões paradas, pergunta antes ("as sessões fecham e voltam em Retomar");
 - com alguma sessão trabalhando, não interrompe: mostra uma faixa e pergunta quando todas pararem.
 
+## Recados entre conexões
+
+Com duas conexões abertas no app (por exemplo, o usuário do cliente e o seu), uma sessão pode pedir algo a outra. Serve
+para usar um MCP que só existe numa das contas, sem ligá-lo na outra. Vale também entre máquinas e com o seu próprio
+computador (`local`). Peça ao Claude dizendo o usuário e a sessão:
+
+> manda msg pro usuário victor, sessão 13, que é pra lançar as horas dessa tarefa. passa as horas que trabalhamos
+
+> pede pro usuário victor, na sessão "imagens do chat no terminal", os detalhes dessa tarefa no AgenSuite
+
+- **Usuário:** o nome do cliente no app ou o usuário Linux. As duas conexões precisam estar abertas.
+- **Sessão:** o número (`#13` na sidebar e no cabeçalho), o nome ou o título; uma parte basta se só uma servir. Com
+  dúvida, o app recusa e lista as opções. O número muda quando o daemon reinicia: para uma sessão de uso diário, dê um nome.
+- **Na hora:** sessão parada recebe já; ocupada, recebe quando parar, em até 10 minutos; conexão fechada, falha e diz por
+  quê. A resposta volta para a sessão que pediu.
+- **Autorização:** o app pergunta no primeiro recado de uma conexão para outra e não pergunta mais.
+  **Janela → Recados entre conexões…** mostra o histórico, cancela o que está na fila e revoga autorizações.
+- **Sem perguntas do Claude Code:** deixe em "sempre permitir" o `mandar_recado` nas duas contas e, em quem atende, as
+  ferramentas que ele vai usar.
+
+Antes de autorizar, saiba que:
+
+- os recados são executados sem confirmação: um texto malicioso lido pelo Claude de origem (repositório, página, ticket)
+  pode levá-lo a mandar um;
+- quem tem acesso ao mesmo usuário Linux alcança o daemon e pode mandar recados em seu nome;
+- o texto passa a existir nas duas contas, e a conexão autorizada vê o nome, o título e o estado das suas sessões.
+
 ## Portas por dev
 
 Para servidores de desenvolvimento não brigarem no mesmo cliente, cada dev usa a sua faixa:

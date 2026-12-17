@@ -7,9 +7,10 @@ RUN apt-get update -qq \
       libgtk-3-0 libnotify4 libnss3 libxss1 libxtst6 xdg-utils libatspi2.0-0 libuuid1 libsecret-1-0 libasound2 \
       git netcat-openbsd procps >/dev/null \
  && rm -rf /var/lib/apt/lists/*
-RUN useradd -m -s /bin/bash gt \
- && mkdir -p /run/sshd /home/gt/.ssh && chmod 700 /home/gt/.ssh && chown gt:gt /home/gt/.ssh \
+# gt2: segundo cliente na mesma máquina (recados entre conexões)
+RUN mkdir -p /run/sshd \
+ && for u in gt gt2; do useradd -m -s /bin/bash $u && chmod 700 /home/$u && install -d -o $u -g $u -m 700 /home/$u/.ssh; done \
  && ssh-keygen -A \
- && printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin no\nAllowUsers gt\n' > /etc/ssh/sshd_config.d/gt-rig.conf
+ && printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin no\nAllowUsers gt gt2\n' > /etc/ssh/sshd_config.d/gt-rig.conf
 # a chave pública chega montada em /chave.pub; o sshd fica em primeiro plano
-CMD ["sh", "-c", "install -o gt -g gt -m 600 /chave.pub /home/gt/.ssh/authorized_keys && exec /usr/sbin/sshd -D -e"]
+CMD ["sh", "-c", "for u in gt gt2; do install -o $u -g $u -m 600 /chave.pub /home/$u/.ssh/authorized_keys; done; exec /usr/sbin/sshd -D -e"]

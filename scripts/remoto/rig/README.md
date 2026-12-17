@@ -58,3 +58,11 @@ GT_RIG=1 npx vitest run tests/main/remote-rig.test.ts
 ```
 
 O app de desenvolvimento conecta com `GT_REMOTE_RUNTIME=/home/gt/.gerenciador-terminal/runtime/dev`.
+
+## Recados entre conexões (dois usuários)
+
+A imagem tem dois usuários, `gt` e `gt2`, com a mesma chave. Para os dois usarem o mesmo runtime, monte-o fora das
+pastas pessoais (`/opt/rt`, no formato da seção anterior, com permissão de leitura para todos) e abra o app com
+`GT_REMOTE_RUNTIME=/opt/rt`. No `remotos.json` do app de teste, cadastre dois clientes da mesma máquina, um por usuário.
+Para a queda no meio da entrega, `docker pause gt-rig` e mande o recado de uma sessão local: até ~15 s de pausa ele
+entra uma vez só; acima disso a ferramenta responde que não sabe se chegou.

@@ -19,7 +19,8 @@ describe('mergeHistory', () => {
     expect(rows.map((r) => [r.id, r.state, r.para])).toEqual([
       ['r-3', 'falhou', 'victor'],
       ['r-2', 'entregue', 'victor, sessão 13 (AgenSuite)'],
-      ['r-1', 'na-fila', 'victor, sessão 13 (AgenSuite)'],
+      // quem recebeu está desconectado: pode já ter entrado
+      ['r-1', 'incerto', 'victor, sessão 13 (AgenSuite)'],
     ])
   })
 

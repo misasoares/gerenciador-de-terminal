@@ -45,7 +45,8 @@ export function mergeHistory(lists: { key: string; name: string; records: Recado
           de: sent ? here : there,
           para: sent ? there : here,
           text: r.text,
-          state: r.state,
+          // só quem recebeu sabe se a fila já andou; sem ele, "na fila" pode estar velho
+          state: sent && r.state === 'na-fila' ? 'incerto' : r.state,
           error: r.error,
           cancel: !sent && r.state === 'na-fila' ? { key: l.key } : null,
         })
