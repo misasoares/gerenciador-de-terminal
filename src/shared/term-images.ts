@@ -14,7 +14,7 @@ export interface TermImage {
 export const PLACEHOLDER = '\u{10EEEE}'
 
 /** rowcolumn-diacritics do kitty: a posição na lista é o número */
-const MARKS: number[] = [
+export const MARKS: number[] = [
   0x305, 0x30d, 0x30e, 0x310, 0x312, 0x33d, 0x33e, 0x33f, 0x346, 0x34a, 0x34b, 0x34c, 0x350, 0x351, 0x352, 0x357, 0x35b, 0x363, 0x364, 0x365, 0x366, 0x367, 0x368, 0x369, 0x36a, 0x36b,
   0x36c, 0x36d, 0x36e, 0x36f, 0x483, 0x484, 0x485, 0x486, 0x487, 0x592, 0x593, 0x594, 0x595, 0x597, 0x598, 0x599, 0x59c, 0x59d, 0x59e, 0x59f, 0x5a0, 0x5a1, 0x5a8, 0x5a9, 0x5ab, 0x5ac,
   0x5af, 0x5c4, 0x610, 0x611, 0x612, 0x613, 0x614, 0x615, 0x616, 0x617, 0x657, 0x658, 0x659, 0x65a, 0x65b, 0x65d, 0x65e, 0x6d6, 0x6d7, 0x6d8, 0x6d9, 0x6da, 0x6db, 0x6dc, 0x6df, 0x6e0,
@@ -32,12 +32,20 @@ const MARKS: number[] = [
 export const MARK_COUNT = MARKS.length
 const INDEX = new Map(MARKS.map((c, i) => [c, i]))
 
-export const isMark = (code: number): boolean => INDEX.has(code)
+export const markIndex = (code: number): number | undefined => INDEX.get(code)
 
-/** texto de uma célula → linha, coluna e byte alto do id; null se não for célula de imagem */
+/**
+ * No terminal do app cada número vira duas marcas de base 16 (U+0300–U+030F): o xterm conta algumas marcas do
+ * kitty como caracteres visíveis, o que empurraria o resto da linha.
+ */
+const DIGIT = 0x300
+export const encodeMark = (n: number): string => String.fromCharCode(DIGIT + (n >> 4), DIGIT + (n & 15))
+
+/** texto de uma célula (já com encodeMark) → linha, coluna e byte alto do id; null se não for célula de imagem */
 export function parsePlaceholder(chars: string): { row: number; col: number; high: number } | null {
   if (!chars.startsWith(PLACEHOLDER)) return null
-  const n = [...chars].slice(1).map((c) => INDEX.get(c.codePointAt(0)!) ?? 0)
-  if (n.length < 2) return null
-  return { row: n[0], col: n[1], high: n[2] ?? 0 }
+  const digits = [...chars.slice(PLACEHOLDER.length)].map((c) => c.charCodeAt(0) - DIGIT)
+  if (digits.length < 4 || digits.some((d) => d < 0 || d > 15)) return null
+  const at = (i: number) => (digits[i * 2] << 4) | digits[i * 2 + 1]
+  return { row: at(0), col: at(1), high: digits.length >= 6 ? at(2) : 0 }
 }

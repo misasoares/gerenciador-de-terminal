@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { GraphicsFilter } from '../../src/daemon/graphics-filter'
-import { MARK_COUNT, parsePlaceholder } from '../../src/shared/term-images'
+import { Terminal } from '@xterm/headless'
+import { encodeMark, MARK_COUNT, MARKS, parsePlaceholder } from '../../src/shared/term-images'
 
 const b64 = (s: string) => Buffer.from(s).toString('base64')
 const make = (exists = true) => new GraphicsFilter(() => exists)
@@ -49,13 +50,24 @@ describe('GraphicsFilter', () => {
   it('células reservadas saem invisíveis, mesmo partidas entre a base e a marca', () => {
     const f = make()
     const out = f.push(`x${P}\u0305`).text + f.push(`\u030d${P}\u0305\u030e y`).text
-    expect(out).toBe(`x\x1b[8m${P}\u0305\u030d${P}\u0305\u030e\x1b[28m y`)
+    expect(out).toMatch(/^x\x1b\[8m[^\x1b]+\x1b\[28m y$/)
+    const cells = out.slice(5, -7).split(/(?=\u{10EEEE})/u)
+    expect(cells.map(parsePlaceholder)).toEqual([{ row: 0, col: 1, high: 0 }, { row: 0, col: 2, high: 0 }])
+  })
+
+  it('toda linha e coluna ocupa uma célula só no xterm (a marca U+0487 ocupava a dela)', async () => {
+    const t = new Terminal({ cols: 255, rows: 2, allowProposedApi: true })
+    const m = (n: number) => String.fromCodePoint(MARKS[n])
+    const line = Array.from({ length: 255 }, (_, c) => P + m(254 - c) + m(c)).join('')
+    await new Promise<void>((r) => t.write(make().push(line).text, r))
+    const got = Array.from({ length: 255 }, (_, x) => parsePlaceholder(t.buffer.active.getLine(0)!.getCell(x)!.getChars()))
+    expect(got).toEqual(Array.from({ length: 255 }, (_, c) => ({ row: 254 - c, col: c, high: 0 })))
   })
 })
 
 describe('parsePlaceholder', () => {
   it('lê linha e coluna', () => {
-    expect(parsePlaceholder(`${P}\u030d\u030e`)).toEqual({ row: 1, col: 2, high: 0 })
+    expect(parsePlaceholder(P + encodeMark(1) + encodeMark(2))).toEqual({ row: 1, col: 2, high: 0 })
     expect(parsePlaceholder('a')).toBeNull()
     expect(MARK_COUNT).toBe(297)
   })

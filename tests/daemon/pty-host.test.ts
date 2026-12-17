@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { PtyHost } from '../../src/daemon/pty-host'
+import { encodeMark } from '../../src/shared/term-images'
 import { waitFor } from '../helpers/wait'
 
 const env = { PATH: '/usr/bin:/bin', LANG: 'en_US.UTF-8' }
@@ -69,7 +70,7 @@ describe('PtyHost', () => {
     host.spawn({ id: 'i', shell: '/bin/sh', args: ['-c', `printf '\\033_Ga=T,U=1,f=100,t=f,i=77,c=2,r=1;${path}\\033\\\\\\033[38;2;0;0;77m${cell}\\033[39mfim'; sleep 30`], cwd: '/', cols: 80, rows: 24, env })
     await waitFor(() => out.get('i')?.includes('fim'))
     expect(host.images('i')).toEqual([{ id: 77, cols: 2, rows: 1, path: '/tmp/a b.png', png: null }])
-    expect(host.serialize('i')).toContain(cell)
+    expect(host.serialize('i')).toContain('\u{10EEEE}' + encodeMark(0) + encodeMark(1))
     expect(out.get('i')).not.toContain('\x1b_G')
   })
 

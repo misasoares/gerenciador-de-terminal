@@ -1,4 +1,4 @@
-import { isMark, PLACEHOLDER, type TermImage } from '../shared/term-images'
+import { encodeMark, markIndex, PLACEHOLDER, type TermImage } from '../shared/term-images'
 
 /** o Claude só manda imagens se a versão do terminal começar com um nome que ele conhece */
 export const TERMINAL_VERSION = 'ghostty gerenciador-terminal'
@@ -72,10 +72,11 @@ export class GraphicsFilter {
     if (!s || (!this.inCells && !s.includes(PLACEHOLDER))) return s
     let out = ''
     for (const ch of s) {
-      const cell = ch === PLACEHOLDER || (this.inCells && isMark(ch.codePointAt(0)!))
+      const mark = this.inCells ? markIndex(ch.codePointAt(0)!) : undefined
+      const cell = ch === PLACEHOLDER || (mark !== undefined && mark < 256)
       if (cell !== this.inCells) out += cell ? '\x1b[8m' : '\x1b[28m'
       this.inCells = cell
-      out += ch
+      out += cell && mark !== undefined ? encodeMark(mark) : ch
     }
     return out
   }
