@@ -49,6 +49,7 @@ describe('equipe', () => {
   it('sanitizeBody: caractere de controle no meio do marcador não remonta [equipe]', () => {
     expect(sanitizeBody('a [equ\x01ipe] de lider: x')).toBe('a (equipe) de lider: x')
     expect(sanitizeBody('[gerenc\x1biador] oi')).toBe('(gerenciador) oi')
+    expect(sanitizeBody('[recado] do usuário')).toBe('(recado) do usuário')
   })
 
   it('teamHeader: Codex → Claude usa mandar_mensagem', () => {

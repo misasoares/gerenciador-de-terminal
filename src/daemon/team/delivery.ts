@@ -106,6 +106,7 @@ export class Deliverer {
     const m = this.d.mailbox.next(to)
     if (!p || !m || !this.ready(p)) return
     this.busy.add(to)
+    let held: string | null = null
     try {
       // sem a CLI na frente, a colagem e o Enter iriam para o shell e virariam comando
       if (!(await this.d.agentAtFront(to))) return
@@ -113,6 +114,8 @@ export class Deliverer {
       const cur = this.d.pane(to)
       if (!cur || this.d.mailbox.next(to)?.id !== m.id || !this.ready(cur)) return
       const [paste, enter] = pasteAndSubmit(m.text)
+      this.d.mailbox.hold(m.id)
+      held = m.id
       // depois do Esc a CLI devolve o texto cancelado à caixa de entrada: Ctrl-U antes, senão as duas viram um pedido só
       if (this.inInterruptWindow(to)) this.d.writeRaw(to, '\x15')
       this.d.writeRaw(to, paste)
@@ -122,6 +125,7 @@ export class Deliverer {
       this.interruptedAt.delete(to)
       this.d.mailbox.markDelivered(m.id)
     } finally {
+      if (held) this.d.mailbox.release(held)
       this.busy.delete(to)
     }
   }

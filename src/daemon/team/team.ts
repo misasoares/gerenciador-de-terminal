@@ -21,10 +21,10 @@ export function displayName(r: { id: string; seq: number }, meta: Meta): string 
   return meta[r.id]?.name ?? `sessão ${r.seq}`
 }
 
-/** corpo do remetente: sem marcadores do app ([equipe], [gerenciador]) nem caracteres de controle C0/C1 além de \n e \t */
+/** corpo do remetente: sem marcadores do app ([equipe], [gerenciador], [recado]) nem caracteres de controle C0/C1 além de \n e \t */
 export function sanitizeBody(text: string): string {
   // controles saem antes: "[equ\x01ipe]" viraria "[equipe]" depois da troca
-  return text.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '').replace(/\[(equipe|gerenciador)\]/gi, '($1)')
+  return text.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '').replace(/\[(equipe|gerenciador|recado)\]/gi, '($1)')
 }
 
 /** cabeçalho montado pelo app: o remetente nunca escreve o próprio */
