@@ -1,5 +1,5 @@
 import type { IBufferCell, IDisposable, Terminal } from '@xterm/xterm'
-import { mediaUrl } from '../../shared/media'
+import { mediaKind, mediaUrl } from '../../shared/media'
 import { parsePlaceholder, PLACEHOLDER, type TermImage } from '../../shared/term-images'
 import { neighbours, placementsOf, type ImageCell, type Placement } from './image-cells'
 import { baseName } from './file-model'
@@ -98,21 +98,44 @@ export class TerminalImages {
     const el = document.createElement('div')
     el.className = 'term-image'
     if (image.path) el.title = `${baseName(image.path)} · clique: ampliar · ⌘/Ctrl + clique: abrir ao lado`
-    const img = document.createElement('img')
-    img.decoding = 'async'
-    img.draggable = false
-    img.alt = image.path ? baseName(image.path) : ''
-    img.onerror = () => {
-      el.classList.add('missing')
-      el.textContent = image.path ? `${baseName(image.path)} não encontrada` : 'imagem inválida'
-    }
-    img.src = imageSrc(image)
-    el.appendChild(img)
+    if (image.path && mediaKind(image.path) === 'video') this.fillVideo(el, image)
+    else this.fillImage(el, image)
     // o clique é da imagem: não chega ao programa que captura o mouse nem começa uma seleção
     for (const t of ['mousedown', 'mouseup'] as const) el.addEventListener(t, (ev) => ev.stopPropagation())
     this.layer.appendChild(el)
     this.shown.set(key, el)
     return el
+  }
+
+  private missing(el: HTMLElement, text: string): void {
+    el.classList.add('missing')
+    el.textContent = text
+  }
+
+  /** primeiro quadro parado com ▶; quem toca é o dialog */
+  private fillVideo(el: HTMLElement, image: TermImage): void {
+    const video = document.createElement('video')
+    video.muted = true
+    video.preload = 'metadata'
+    video.onerror = () => this.missing(el, `${baseName(image.path!)}: não dá para mostrar o vídeo`)
+    video.src = `${imageSrc(image)}#t=0.1`
+    const frame = document.createElement('div')
+    frame.className = 'term-video'
+    const play = document.createElement('span')
+    play.textContent = '▶'
+    frame.append(video, play)
+    el.title = el.title.replace('ampliar', 'tocar')
+    el.appendChild(frame)
+  }
+
+  private fillImage(el: HTMLElement, image: TermImage): void {
+    const img = document.createElement('img')
+    img.decoding = 'async'
+    img.draggable = false
+    img.alt = image.path ? baseName(image.path) : ''
+    img.onerror = () => this.missing(el, image.path ? `${baseName(image.path)} não encontrada` : 'imagem inválida')
+    img.src = imageSrc(image)
+    el.appendChild(img)
   }
 
   private open(ev: MouseEvent, p: Placement, all: Placement[]): void {

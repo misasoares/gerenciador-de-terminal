@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence } from 'motion/react'
 import { openFile } from '../actions'
+import { mediaKind } from '../../../shared/media'
 import { baseName } from '../file-model'
 import { setUi, useUi, type Lightbox } from '../store'
 import { imageSrc } from '../terminal-images'
@@ -39,6 +40,8 @@ function Box({ paneId, images, index }: Lightbox) {
         tabIndex={-1}
         className="lightbox-body"
         onKeyDown={(e) => {
+          // no vídeo, as setas avançam e voltam o tempo
+          if (e.key !== 'Escape' && e.target instanceof HTMLVideoElement) return
           if (e.key === 'Escape') close()
           else if (e.key === 'ArrowLeft') go(-1)
           else if (e.key === 'ArrowRight') go(1)
@@ -71,7 +74,11 @@ function Box({ paneId, images, index }: Lightbox) {
           <button className="ph-close" title="Fechar · Esc" onClick={close}>✕</button>
         </div>
         {broken ? (
-          <div className="pane-dead"><div className="pane-dead-title">Não dá para mostrar esta imagem</div></div>
+          <div className="pane-dead"><div className="pane-dead-title">Não dá para mostrar este arquivo</div></div>
+        ) : image.path && mediaKind(image.path) === 'video' ? (
+          <div key={image.id} className="media-box media-video">
+            <video src={imageSrc(image)} controls autoPlay onError={() => setBroken(true)} />
+          </div>
         ) : (
           <ImageView key={image.id} src={imageSrc(image)} fit={fit} onFitChange={setFit} alignTop={false} onError={() => setBroken(true)} />
         )}

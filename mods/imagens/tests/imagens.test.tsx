@@ -1,5 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
+import { citedPaths } from '../hooks/cited'
+
 const read = (path: string, width: number, height: number) => ({
   tool: 'Read', input: { file_path: path }, isRunning: false, isErrored: false, isInterrupted: false,
   output: { type: 'image', file: { base64: '', type: 'image/png', originalSize: 1, dimensions: { originalWidth: width, originalHeight: height } } },
@@ -40,5 +42,29 @@ test('imagem enviada ao usuário aparece grande', async ($, on) => {
   const images = await ui.findAll({ type: 'Image' })
   expect(images).toHaveLength(1)
   expect((images[0] as any).props.rows).toBe(20)
+  await ui.unmount()
+})
+
+test('acha os caminhos citados', async () => {
+  expect(citedPaths('Salvei em `/Volumes/SSD MISA/a b.mp4` e out/foto.png.')).toEqual(['/Volumes/SSD MISA/a b.mp4', 'out/foto.png'])
+  expect(citedPaths('Pronto: /Volumes/SSD MISA/x/final.webm\nVeja ![capa](img/capa%201.jpg)')).toEqual(expect.arrayContaining(['/Volumes/SSD MISA/x/final.webm', 'img/capa 1.jpg']))
+  expect(citedPaths('https://site.com/a.png e nada.txt')).toEqual([])
+})
+
+test('mostra o vídeo citado que existe, não o que falta nem a imagem já lida', async ($, on) => {
+  on('ui.render', engine)
+  on('session.cwd', () => ({ value: '/proj' }))
+  on('fs.stat', (_, e: any) => {
+    if (/falta/.test(e.path)) throw new Error('ENOENT')
+    return { value: { kind: 'file', size: 1, mtimeMs: 1, isLink: false, version: '1' } } as any
+  })
+  on('tool.call', () => ({ result: {} }) as any)
+  await $.tool.call({ tool: 'Read', file_path: '/proj/lida.png' } as any)
+  const ui = await $.ui.mount({
+    plugin: 'imagens', component: 'AssistantMessage', requestId: 'm', surface: 'terminal', viewport: { columns: 100, rows: 40 },
+    props: { text: 'Feito: `promo.mp4`, `falta.mp4` e /proj/lida.png', isFirstOfReply: true },
+  } as any)
+  const images = await ui.findAll({ type: 'Image' })
+  expect(images.map((i: any) => i.props.source.file)).toEqual(['/proj/promo.mp4'])
   await ui.unmount()
 })

@@ -5,8 +5,8 @@ import { APP_THEMES, TOKEN_NAMES } from '../../src/renderer/src/app-themes'
 const css = readFileSync('src/renderer/src/styles.css', 'utf8')
 const root = css.slice(css.indexOf(':root {'), css.indexOf('}', css.indexOf(':root {')))
 const body = css.slice(css.indexOf('}', css.indexOf(':root {')) + 1)
-/** cores que são da mídia, não do tema: fundo de vídeo e de pdf */
-const ALLOWED = [/\.media-video video \{[^}]*#000/, /\.media-pdf \{[^}]*#fff/, /\.file-html iframe \{[^}]*#fff/]
+/** cores que são da mídia, não do tema: fundo de vídeo e de pdf, botão ▶ sobre o quadro */
+const ALLOWED = [/\.media-video video \{[^}]*#000/, /\.media-pdf \{[^}]*#fff/, /\.term-video (video|span) \{[^}]*#/, /\.term-image:hover \.term-video span/, /\.file-html iframe \{[^}]*#fff/]
 
 describe('styles.css usa só tokens', () => {
   it('sem cor literal fora do :root (exceto as de mídia documentadas)', () => {
