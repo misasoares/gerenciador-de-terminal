@@ -1,3 +1,4 @@
+import type { RecadosView } from './recados-history'
 import type { RemotesFile } from './remote'
 import type { BridgeEvent, ClientRequest } from './protocol'
 import type { UpdateStatus } from './update'
@@ -37,6 +38,12 @@ export interface GtApi {
   /** derruba a conexão desta janela com o daemon e conecta de novo */
   reconnect(): Promise<void>
   /** máquinas remotas: cadastro, conectar e desconectar */
+  /** recados entre conexões: histórico e autorizações */
+  recados: {
+    get(): Promise<RecadosView>
+    cancel(key: string, id: string): Promise<boolean>
+    revoke(de: string, para: string): Promise<void>
+  }
   remotes: {
     get(): Promise<RemotesFile>
     save(r: RemotesFile): Promise<void>

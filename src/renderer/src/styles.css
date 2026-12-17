@@ -584,3 +584,15 @@ button:not(.island):active, .tab:active, .sb-session:active, .theme-card:active,
 .connect-window .cw-status { padding: 8px 10px; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .connect-window .cw-status.error { background: color-mix(in srgb, var(--warn) 18%, transparent); }
 .connect-window .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: auto; }
+.recados-window { display: flex; flex-direction: column; gap: 10px; height: 100%; box-sizing: border-box; }
+.recados-window .rw-list { flex: 1; min-height: 0; overflow-y: auto; }
+.recados-window .rw-row { padding: 8px 0; border-bottom: 1px solid var(--border); }
+.recados-window .rw-head { display: flex; align-items: center; gap: 8px; font-size: var(--text-sm); }
+.recados-window .rw-head > * { flex: none; }
+.recados-window .rw-head .rw-who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.recados-window .rw-state { color: var(--fg-dim); }
+.recados-window .rw-state.falhou, .recados-window .rw-state.incerto, .recados-window .rw-error { color: var(--warn); }
+.recados-window .rw-text { margin-top: 4px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; max-height: 8em; overflow-y: auto; }
+.recados-window .rw-error { margin-top: 4px; font-size: var(--text-sm); overflow-wrap: anywhere; }
+.recados-window .rw-pares h4 { margin: 0 0 6px; }
+.recados-window .rw-par { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 0; }

@@ -22,6 +22,8 @@ import { systemSsh } from './remote/ssh'
 import { Contexts, type DaemonContext } from './contexts'
 import { RecadoAuth } from './recados/auth'
 import { RecadoBridge } from './recados/bridge'
+import { mergeHistory, type RecadosView } from '../shared/recados-history'
+import type { RecadoRecord } from '../shared/recados'
 import { LOCAL_NAMES, namesOf, peerOf, relayHandler } from './recados/wire-up'
 import { handleMediaProtocol, registerMediaScheme } from './media-protocol'
 import { readWindowBg, readWindowDesktop, writeWindowBg, writeWindowDesktop } from './window-bg'
@@ -223,6 +225,7 @@ function applyMenu(): void {
       openRemoteWorkspace: (key, id) => void contexts.get(key)?.manager.open(id).catch(showOpenError),
       connectRemote: remoteSupported(process.platform) ? () => connectRemote() : undefined,
       disconnect: (key) => void disconnectRemote(key),
+      openRecados,
     }),
   )
   app.dock?.setMenu(Menu.buildFromTemplate(dockTemplate({ workspaces: manager.summary, openWorkspace, newWorkspace })))
@@ -267,6 +270,40 @@ function connectRemote(conn?: Conn): void {
   }
   loadRenderer(win, { view: 'connect', ...(conn ? { m: conn.machine.id, c: conn.client.id } : {}) })
 }
+
+let recadosWin: BrowserWindow | null = null
+
+/** janela "Recados entre conexões…" */
+function openRecados(): void {
+  if (recadosWin && !recadosWin.isDestroyed()) {
+    recadosWin.focus()
+    return
+  }
+  const win = new BrowserWindow({
+    width: 640,
+    height: 520,
+    title: 'Recados entre conexões',
+    backgroundColor: manager.background,
+    webPreferences: { preload: path.join(__dirname, '../preload/index.js'), sandbox: false },
+  })
+  recadosWin = win
+  win.on('page-title-updated', (ev) => ev.preventDefault())
+  win.on('closed', () => {
+    if (recadosWin === win) recadosWin = null
+  })
+  loadRenderer(win, { view: 'recados' })
+}
+
+ipcMain.handle('gt:recados:get', async (): Promise<RecadosView> => {
+  const lists = await Promise.all(
+    contexts.all().map(async (c) => ({ key: c.key, name: c.recado.name, records: await c.service.request<RecadoRecord[]>({ t: 'recado.list' }, 5000).catch(() => []) })),
+  )
+  const labels = new Map([['local', LOCAL_NAMES.label], ...allConns(loadRemotes(remotesFile)).map((c): [string, string] => [c.id, connLabel(c)])])
+  const label = (key: string): string => labels.get(key) ?? key
+  return { rows: mergeHistory(lists.map((l) => ({ ...l, records: l.records ?? [] }))), pares: recadoAuth.list().map((p) => ({ ...p, deNome: label(p.de), paraNome: label(p.para) })) }
+})
+ipcMain.handle('gt:recados:cancel', (_e, key: string, id: string) => contexts.get(key)?.service.request<boolean>({ t: 'recado.cancel', id }) ?? false)
+ipcMain.handle('gt:recados:revoke', (_e, de: string, para: string) => recadoAuth.revoke(de, para))
 
 /** daemon.shutdown no daemon da máquina e espera o novo (versão deste app) responder */
 async function restartRemoteDaemon(ctx: DaemonContext): Promise<void> {

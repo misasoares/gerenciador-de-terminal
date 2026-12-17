@@ -21,6 +21,7 @@ import { resumeAll } from './flows'
 import { updatedNotice } from './update-model'
 import { applyAppearance, initAppearance } from './appearance'
 import { ConnectWindow } from './components/ConnectWindow'
+import { RecadosWindow } from './components/RecadosWindow'
 import { trackPointer } from './pointer'
 import { showIsland } from './island-queue'
 import './styles.css'
@@ -216,6 +217,8 @@ if (view === 'reopen') {
   createRoot(document.getElementById('root')!).render(<ReopenWorkspaces />)
 } else if (view === 'connect') {
   createRoot(document.getElementById('root')!).render(<ConnectWindow />)
+} else if (view === 'recados') {
+  createRoot(document.getElementById('root')!).render(<RecadosWindow />)
 } else if (FLOAT_PANE) {
   bootFloat(FLOAT_PANE)
   createRoot(document.getElementById('root')!).render(<FloatView paneId={FLOAT_PANE} />)

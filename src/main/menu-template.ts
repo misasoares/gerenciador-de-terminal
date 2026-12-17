@@ -16,6 +16,7 @@ export interface MenuOptions {
   /** sem ele (Windows) o menu não oferece conectar */
   connectRemote?(): void
   disconnect?(key: string): void
+  openRecados?(): void
 }
 
 /** uma conexão remota no menu: cabeçalho com o nome, os espaços dela e "Desconectar" */
@@ -126,6 +127,7 @@ export function menuTemplate(o: MenuOptions): MenuItemConstructorOptions[] {
         ...workspaceItems(o.workspaces ?? [], (id) => o.openWorkspace?.(id)),
         ...remoteItems(o.remoteGroups ?? [], o),
         ...(o.connectRemote ? [{ type: 'separator' as const }, { label: 'Conectar a uma máquina remota…', click: () => o.connectRemote?.() }] : []),
+        ...(o.openRecados ? [{ label: 'Recados entre conexões…', click: () => o.openRecados?.() }] : []),
         { type: 'separator' },
         { role: 'front' },
       ],

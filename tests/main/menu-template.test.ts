@@ -84,6 +84,13 @@ describe('menuTemplate', () => {
     expect(calls).toEqual(['conectar', 'abrir abcd1234 principal', 'desconectar abcd1234'])
   })
 
+  it('menu Janela: recados entre conexões', () => {
+    let n = 0
+    const m = flat(menuTemplate({ send: () => {}, quitAll: () => {}, platform: 'mac', bindings: resolveBindings('mac', {}), openRecados: () => n++ }))
+    ;(m.find((i) => i.label === 'Recados entre conexões…')!.click as () => void)()
+    expect(n).toBe(1)
+  })
+
   it('menu Janela: sem connectRemote (Windows) não oferece conectar a uma máquina remota', () => {
     const m = flat(menuTemplate({ send: () => {}, quitAll: () => {}, platform: 'linux', bindings: resolveBindings('linux', {}), workspaces: [] }))
     expect(m.some((i) => i.label === 'Conectar a uma máquina remota…')).toBe(false)
