@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import type { DeliverResult, RecadoRecord, RecadoSession, RecadoWire } from '../../src/shared/recados'
+import { RpcClient } from '../../src/shared/rpc-client'
+import type { DeliverResult, RecadoRecord, RecadoSession, RecadoWire, RelayOp, RelayReply } from '../../src/shared/recados'
 import { bootTeamDaemon, type TestDaemon } from '../helpers/daemon'
 import { waitFor } from '../helpers/wait'
 
@@ -105,5 +106,128 @@ describe('recados: receber', () => {
     await t.agent('AgenSuite')
     expect(await deliver(t, { id: 'r-1' } as never)).toEqual({ ok: false, motivo: 'recado inválido' })
     expect(await deliver(t, wire('r-1', { text: 'x'.repeat(8001) }))).toEqual({ ok: false, motivo: 'recado inválido' })
+  })
+})
+
+/** app falso na conexão de serviço: responde cada relay.request com o que `answer` mandar */
+async function relayApp(t: TestDaemon, answer: (r: RelayOp) => RelayReply | null) {
+  const client = await RpcClient.connect(t.o.socketPath)
+  const asked: RelayOp[] = []
+  client.onMessage((m) => {
+    if (m.t !== 'relay.request') return
+    asked.push(m.req)
+    const reply = answer(m.req)
+    if (reply) client.send({ t: 'relay.result', id: m.id, reply })
+  })
+  await client.request({ t: 'hello', role: 'app', version: 4, relay: true })
+  return { client, asked }
+}
+const ok: RelayReply = { ok: true, peer: { daemonId: 'B', name: 'victor' }, state: 'entregue', sessao: 'sessão 13 (AgenSuite)' }
+
+describe('recados: mandar', () => {
+  const mcp = (t: TestDaemon, pane: string) => (args: Record<string, unknown>, tool = 'mandar_recado') =>
+    t.app.client.request<Record<string, unknown>>({ t: 'mcp.call', callerPaneId: pane, tool, args })
+
+  it('pedido: devolve para quem foi e registra; a resposta volta à sessão que pediu', async () => {
+    const t = await boot()
+    const a = await t.agent('checkout')
+    const app = await relayApp(t, () => ok)
+    const r = await mcp(t, a)({ usuario: 'victor', sessao: 13, texto: 'Lançar 2h' })
+    expect(r).toEqual({ id: expect.stringMatching(/^r-[0-9a-f]{8}$/), estado: 'entregue', para: 'victor, sessão 13 (AgenSuite)' })
+    expect(app.asked).toEqual([{ op: 'pedido', usuario: 'victor', sessao: '13', fromSessao: 'sessão 1 (checkout)', wire: { id: r.id, conversa: r.id, kind: 'pedido', sessao: '13', text: 'Lançar 2h' } }])
+    expect((await list(t))[0]).toMatchObject({ id: r.id, direction: 'enviado', state: 'entregue', peer: { daemonId: 'B', name: 'victor', sessao: 'sessão 13 (AgenSuite)' } })
+
+    expect(await deliver(t, wire('r-resp', { kind: 'resposta', conversa: String(r.id), sessao: null, from: { daemonId: 'B', name: 'victor', sessao: 'sessão 13 (AgenSuite)' }, text: 'horas lançadas' }))).toMatchObject({ ok: true })
+    await waitFor(() => t.app.output(a).includes('[recado] resposta de victor, sessão 13 (AgenSuite): horas lançadas'))
+  })
+
+  it('responder usa a conversa, sem usuário nem sessão', async () => {
+    const t = await boot()
+    const a = await t.agent('AgenSuite')
+    const app = await relayApp(t, () => ({ ...ok, peer: { daemonId: 'A', name: 'WebOption' } }) as RelayReply)
+    await deliver(t, wire('r-1'))
+    await mcp(t, a)({ em_resposta_a: 'r-1', texto: 'feito' })
+    expect(app.asked).toEqual([{ op: 'devolver', daemonId: 'A', fromSessao: 'sessão 1 (AgenSuite)', wire: { id: expect.any(String), conversa: 'r-1', kind: 'resposta', sessao: null, text: 'feito' } }])
+  })
+
+  it('recusas: motivo da ponte, incerto, campos e limites', async () => {
+    const t = await boot()
+    const a = await t.agent('checkout')
+    const b = await t.agent('outra')
+    let reply: RelayReply = { ok: false, code: 'recusado', motivo: 'nenhuma sessão "13"' }
+    const app = await relayApp(t, () => reply)
+    const send = mcp(t, a)
+    const base = { usuario: 'victor', sessao: '13', texto: 'x' }
+    await expect(send(base)).rejects.toThrow('nenhuma sessão "13"')
+    reply = { ok: false, code: 'incerto', motivo: '' }
+    await expect(send(base)).rejects.toThrow('não sei se o recado chegou a victor; confira na sessão antes de pedir de novo')
+    expect((await list(t)).map((r) => r.state)).toEqual(['falhou', 'incerto'])
+    const n = app.asked.length
+    await expect(send({ ...base, texto: '  ' })).rejects.toThrow('texto vazio')
+    await expect(send({ ...base, texto: 'x'.repeat(8001) })).rejects.toThrow('texto com mais de 8000 caracteres')
+    await expect(send({ texto: 'x' })).rejects.toThrow('diga o usuário de destino')
+    await expect(send({ em_resposta_a: 'r-x', texto: 'x' })).rejects.toThrow('conversa não encontrada: r-x')
+    expect(app.asked).toHaveLength(n)
+
+    reply = ok
+    const first = await send(base)
+    await expect(mcp(t, b)({ em_resposta_a: first.id, texto: 'x' })).rejects.toThrow('esta conversa é de outra sessão')
+    for (let i = 0; i < 9; i++) await send({ em_resposta_a: first.id, texto: `m${i}` })
+    await expect(send({ em_resposta_a: first.id, texto: 'x' })).rejects.toThrow('esta conversa já tem 10 mensagens; peça ao usuário para seguir')
+  })
+
+  it('sem app aberto falha na hora', async () => {
+    const t = await boot()
+    const a = await t.agent('checkout')
+    await expect(mcp(t, a)({ usuario: 'victor', sessao: '1', texto: 'x' })).rejects.toThrow('o Gerenciador de Terminal não está aberto')
+  })
+
+  it('a resposta que chega antes da confirmação do pedido é aceita', async () => {
+    const t = await boot()
+    const a = await t.agent('checkout')
+    await relayApp(t, (r) => {
+      if (r.op !== 'pedido') return null
+      deliver(t, wire('r-resp', { kind: 'resposta', conversa: r.wire.id, sessao: null, from: { daemonId: 'B', name: 'victor', sessao: 'sessão 13' }, text: 'rapidinho' })).catch(() => {})
+      return { ok: false, code: 'incerto', motivo: '' }
+    })
+    await expect(mcp(t, a)({ usuario: 'victor', sessao: '13', texto: 'x' })).rejects.toThrow('não sei se')
+    await waitFor(() => t.app.output(a).includes('rapidinho'))
+  })
+
+  it('listar_contatos repassa os contatos', async () => {
+    const t = await boot()
+    const a = await t.agent('checkout')
+    const contatos = [{ usuario: 'victor', conexao: 'victor · web01', estado: 'conectado' as const, autorizado: false, sessoes: [] }]
+    await relayApp(t, () => ({ ok: true, contatos }))
+    expect(await mcp(t, a)({}, 'listar_contatos')).toEqual(contatos)
+  })
+})
+
+describe('recados: avisar a origem', () => {
+  it('recado que falhou vira aviso, uma vez; sem app ligado, sai quando ele ligar', async () => {
+    const t = await boot()
+    const a = await t.agent('AgenSuite')
+    await t.working(a)
+    await deliver(t, wire('r-1'))
+    await t.app.client.request({ t: 'recado.cancel', id: 'r-1' })
+    const app = await relayApp(t, () => ({ ...ok, peer: { daemonId: 'A', name: 'WebOption' } }) as RelayReply)
+    await waitFor(() => app.asked.length > 0)
+    expect(app.asked).toEqual([{ op: 'devolver', daemonId: 'A', fromSessao: 'sessão 1 (AgenSuite)', wire: { id: 'r-aviso-1', conversa: 'r-1', kind: 'aviso', sessao: null, text: 'cancelado por você', sobre: 'r-1' } }])
+    await waitFor(async () => !(await list(t))[0].noticePending)
+    await deliver(t, wire('r-2'))
+    await t.app.client.request({ t: 'recado.cancel', id: 'r-2' })
+    await waitFor(() => app.asked.length === 2)
+    await new Promise((x) => setTimeout(x, 1500))
+    expect(app.asked).toHaveLength(2)
+  })
+
+  it('aviso recebido derruba o pedido no registro e aparece na sessão', async () => {
+    const t = await boot()
+    const a = await t.agent('checkout')
+    await relayApp(t, () => ok)
+    const r = await t.app.client.request<{ id: string }>({ t: 'mcp.call', callerPaneId: a, tool: 'mandar_recado', args: { usuario: 'victor', sessao: '13', texto: 'x' } })
+    await deliver(t, wire('r-av', { kind: 'aviso', conversa: r.id, sobre: r.id, sessao: null, from: { daemonId: 'B', name: 'victor', sessao: 'sessão 13 (AgenSuite)' }, text: 'sessão encerrada' }))
+    await waitFor(() => t.app.output(a).includes('[recado] não entregue a victor, sessão 13 (AgenSuite): sessão encerrada'))
+    expect((await list(t))[0]).toMatchObject({ id: r.id, state: 'falhou', error: 'sessão encerrada' })
   })
 })

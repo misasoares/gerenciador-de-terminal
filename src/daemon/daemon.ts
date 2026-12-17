@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import os from 'node:os'
 import { PROTOCOL_VERSION, type ClientRequest } from '../shared/protocol'
-import type { RecadoSession } from '../shared/recados'
+import { ASK_MS, CONFIRM_MS, type RecadoSession } from '../shared/recados'
 import { DEFAULT_FLOAT, type AgentKind, type AppState, type ConflictReport, type LayoutNode, type ResumeEntry, type Workspace } from '../shared/types'
 import { analyzeConflicts } from './conflicts'
 import { normalizeSettings } from '../shared/settings'
@@ -38,6 +38,7 @@ import { leaderBriefing } from './team/briefing'
 import { Mailbox } from './team/mailbox'
 import { RecadoBook } from './recados/book'
 import { Recados } from './recados/recados'
+import { Relay } from './recados/relay'
 import { TeamLog } from './team/log'
 import { buildFeed } from './team/feed'
 import { nativeMessage, statusEvent } from './team/events'
@@ -126,6 +127,7 @@ export class Daemon {
   private mailbox!: Mailbox
   private recadoBook!: RecadoBook
   private recados!: Recados
+  private relay = new Relay({ timeoutMs: ASK_MS + 2 * CONFIRM_MS })
   private teamLog!: TeamLog
   private deliverer: Deliverer | null = null
   private deliveryTimer: NodeJS.Timeout | null = null
@@ -325,6 +327,7 @@ export class Daemon {
     this.recados = new Recados({
       mailbox: this.mailbox,
       book: this.recadoBook,
+      relay: this.relay,
       sessions: () => this.panes.records().filter((r) => r.alive && r.claude).map((r) => this.recadoSession(r)),
       session: (id) => {
         const r = this.panes.get(id)
@@ -666,6 +669,9 @@ export class Daemon {
     }
     // mídia: qualquer sessão abre no painel ao lado dela
     if (tool === 'abrir_midia') return this.openMedia(caller, w, args)
+    // recados entre conexões: qualquer sessão
+    if (tool === 'mandar_recado') return this.recados.send(this.recadoSession(caller), args)
+    if (tool === 'listar_contatos') return this.recados.contacts()
     // equipe: qualquer membro (líder ou contratado) conversa e vê a equipe
     if (tool === 'mandar_mensagem' || tool === 'interromper' || tool === 'listar_equipe') {
       const leaderId = teamLeaderOf(caller.id, meta)
@@ -1029,6 +1035,13 @@ export class Daemon {
           this.gitPriority()
           conn.onClose(() => { if (!this.stopping) this.gitPriority() })
         }
+        if (req.role === 'app' && req.relay) {
+          this.relay.attach(conn)
+          // com folga: o app ainda está lendo a resposta deste hello
+          setTimeout(() => {
+            if (!this.stopping) void this.recados.flushNotices()
+          }, 500)
+        }
         if (req.workspaceId && this.persisted.workspaces.some((w) => w.id === req.workspaceId)) {
           conn.workspaceId = req.workspaceId
           // só a janela de um espaço (id explícito) o marca aberto; a conexão de serviço do app não
@@ -1150,6 +1163,9 @@ export class Daemon {
         this.changed()
         return null
       }
+      case 'relay.result':
+        this.relay.settle(req.id, req.reply)
+        return null
       case 'recado.sessions':
         return this.recados.sessions()
       case 'recado.deliver':
