@@ -163,7 +163,8 @@ export class Recados {
 
   private receive(w: RecadoWire, to: RecadoSession): void {
     const aviso = w.kind === 'aviso'
-    if (aviso && w.sobre) this.d.book.update(w.sobre, { state: 'falhou', error: w.text })
+    const about = aviso && w.sobre ? this.d.book.get(w.sobre) : null
+    if (about?.direction === 'enviado' && about.conversa === w.conversa) this.d.book.update(about.id, { state: 'falhou', error: w.text })
     const sessao = sessionText(to)
     // o registro vem antes: a fila pode digitar (ou falhar) assim que a mensagem entra
     this.d.book.add({ id: w.id, conversa: w.conversa, kind: w.kind, direction: 'recebido', paneId: to.paneId, sessao, peer: { ...w.from }, text: w.text, state: 'na-fila', error: null, createdAt: Date.now() })

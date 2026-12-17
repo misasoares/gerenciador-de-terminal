@@ -221,6 +221,17 @@ describe('recados: mandar', () => {
 })
 
 describe('recados: avisar a origem', () => {
+  it('aviso só mexe em recado enviado na própria conversa', async () => {
+    const t = await boot()
+    const a = await t.agent('checkout')
+    await relayApp(t, () => ok)
+    const send = () => t.app.client.request<{ id: string }>({ t: 'mcp.call', callerPaneId: a, tool: 'mandar_recado', args: { usuario: 'victor', sessao: '13', texto: 'x' } })
+    const one = await send()
+    const two = await send()
+    await deliver(t, wire('r-av', { kind: 'aviso', conversa: one.id, sobre: two.id, sessao: null, from: { daemonId: 'B', name: 'victor', sessao: 'sessão 13' }, text: 'x' }))
+    expect((await list(t)).find((r) => r.id === two.id)?.state).toBe('entregue')
+  })
+
   it('recado que falhou vira aviso, uma vez; sem app ligado, sai quando ele ligar', async () => {
     const t = await boot()
     const a = await t.agent('AgenSuite')
