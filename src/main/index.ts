@@ -20,6 +20,9 @@ import { pastePlan, UPLOAD_MAX_BYTES } from './remote/upload'
 import { openRemote } from './remote/session'
 import { systemSsh } from './remote/ssh'
 import { Contexts, type DaemonContext } from './contexts'
+import { RecadoAuth } from './recados/auth'
+import { RecadoBridge } from './recados/bridge'
+import { LOCAL_NAMES, namesOf, peerOf, relayHandler } from './recados/wire-up'
 import { handleMediaProtocol, registerMediaScheme } from './media-protocol'
 import { readWindowBg, readWindowDesktop, writeWindowBg, writeWindowDesktop } from './window-bg'
 import { fitWidth, listBackgrounds, removeBackground, userBgName } from './backgrounds'
@@ -44,10 +47,13 @@ const daemonScript = path.join(__dirname, 'daemon.js')
 let menuKey = ''
 
 // conexão de serviço: sem espaço; lista/cria espaços, atende a tela de reabrir e recebe o resumo de todos
-const service = new DaemonLink({
+const onLocalRelay = relayHandler('local', () => recados, () => service)
+const service: DaemonLink = new DaemonLink({
   socketPath,
   daemonScript,
+  relay: true,
   onEvent: (e) => {
+    onLocalRelay(e)
     if (e.t === 'usage.alert') showUsageAlert(e.text)
     else if (e.t === 'state') onSummary(e.state.workspaces, e.state.askOnCloseWindow)
   },
@@ -63,7 +69,28 @@ const manager = new WindowManager({
   notifications,
 })
 /** um contexto por daemon: o local (sempre) e um por conexão remota aberta */
-const contexts: Contexts = new Contexts({ key: 'local', label: null, service, manager, remote: null, summary: [] })
+const contexts: Contexts = new Contexts({ key: 'local', label: null, service, manager, remote: null, summary: [], recado: LOCAL_NAMES })
+
+/** quem pode mandar recado a quem, entre conexões */
+const recadoAuth = new RecadoAuth(path.join(home, 'recados.json'))
+const recados = new RecadoBridge({
+  peers: () => contexts.all().map(peerOf),
+  known: () => allConns(loadRemotes(path.join(home, 'remotos.json'))).filter((c) => !contexts.get(c.id)).map(namesOf),
+  auth: recadoAuth,
+  confirm: async ({ de, para, sessao, texto, signal }) => {
+    const r = await dialog.showMessageBox({
+      type: 'question',
+      message: `${de} quer mandar recados para ${para}. Permitir sempre?`,
+      detail: `${sessao ? `Sessão: ${sessao}\n\n` : ''}${texto.length > 300 ? `${texto.slice(0, 300)}…` : texto}\n\nDepois disso, os recados de ${de} para ${para} entram sem perguntar.`,
+      buttons: ['Permitir sempre', 'Não permitir'],
+      defaultId: 1,
+      cancelId: 1,
+      signal,
+    })
+    return r.response === 0
+  },
+})
+
 /** contexto da janela que mandou o IPC */
 const ctxOf = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): DaemonContext => contexts.ofEvent(e)
 
@@ -282,10 +309,13 @@ async function connectRemoteId(id: string): Promise<void> {
     retryDelay: backoffMs,
     onAttemptFailed: () => connection.invalidate(),
   }
-  const ctx: DaemonContext = { key: id, label, service: null as unknown as DaemonLink, manager: null as unknown as WindowManager, remote: connection, summary: [] }
+  const ctx: DaemonContext = { key: id, label, service: null as unknown as DaemonLink, manager: null as unknown as WindowManager, remote: connection, summary: [], recado: namesOf(conn) }
+  const onRelay = relayHandler(id, () => recados, () => ctx.service)
   ctx.service = new DaemonLink({
     ...linkOpts,
+    relay: true,
     onEvent: (e) => {
+      onRelay(e)
       if (e.t === 'usage.alert') showUsageAlert(e.text)
       else if (e.t === 'state') onSummary(e.state.workspaces, e.state.askOnCloseWindow, ctx)
     },
@@ -377,6 +407,7 @@ ipcMain.handle('gt:remotes:remove', async (_e, machineId: string, clientId: stri
   for (const id of removeRemote(loadRemotes(remotesFile), machineId, clientId).removed) {
     await disconnectRemote(id)
     lastRemoteState.delete(id)
+    recadoAuth.forget(id)
   }
   updateRemotes((x) => removeRemote(x, machineId, clientId).next)
   return loadRemotes(remotesFile)

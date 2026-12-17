@@ -2,6 +2,7 @@ import type { BrowserWindow, IpcMainEvent, IpcMainInvokeEvent } from 'electron'
 import type { WorkspaceSummary } from '../shared/types'
 import type { DaemonLink } from './daemon-link'
 import type { RemoteConnection } from './remote/connection'
+import type { RecadoNames } from './recados/bridge'
 import type { WindowManager } from './windows'
 
 /** um daemon com que o app fala: o local ou o de uma conexão remota aberta */
@@ -14,6 +15,8 @@ export interface DaemonContext {
   manager: WindowManager
   remote: RemoteConnection | null
   summary: WorkspaceSummary[]
+  /** como o usuário chama esta conexão nos recados */
+  recado: RecadoNames
 }
 
 export class Contexts {

@@ -3,7 +3,7 @@ import { Contexts, type DaemonContext } from '../../src/main/contexts'
 
 // sem Electron: o dono da janela é decidido por manager.owns(e)
 const ctx = (key: string, owns: (e: unknown) => boolean): DaemonContext =>
-  ({ key, label: key === 'local' ? null : key, service: {} as never, manager: { owns } as never, remote: null, summary: [] }) as DaemonContext
+  ({ key, label: key === 'local' ? null : key, service: {} as never, manager: { owns } as never, remote: null, summary: [], recado: { name: key, aliases: [], label: key } }) as DaemonContext
 
 describe('Contexts', () => {
   it('ofEvent acha o dono da janela e cai no local', () => {
