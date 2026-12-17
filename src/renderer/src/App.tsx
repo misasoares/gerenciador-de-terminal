@@ -2,6 +2,7 @@ import { AnimatePresence } from 'motion/react'
 import { AttentionIsland } from './components/AttentionIsland'
 import { ConnectScreen } from './components/ConnectScreen'
 import { RemoteBanner } from './components/RemoteBanner'
+import { ImageLightbox } from './components/ImageLightbox'
 import { EmptyState } from './components/EmptyState'
 import { HooksBanner } from './components/HooksBanner'
 import { Modals } from './components/Modals'
@@ -41,6 +42,7 @@ export function App() {
       </main>
       <AnimatePresence>{newSession && <NewSessionDialog key="new-session" req={newSession} />}</AnimatePresence>
       <Modals />
+      <ImageLightbox />
       <AttentionIsland />
     </div>
   )

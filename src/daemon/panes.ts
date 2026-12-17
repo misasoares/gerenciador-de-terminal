@@ -1,3 +1,4 @@
+import type { TermImage } from '../shared/term-images'
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -77,6 +78,9 @@ export interface PaneManagerDeps {
   baseEnv: Record<string, string>
   fallbackCwd: string
   onData(id: string, data: string): void
+  /** há janela acompanhando a saída deste painel */
+  watched?(id: string): boolean
+  onImage?(id: string, image: TermImage): void
   onChange(): void
   onGitHint(worktreePath: string): void
   codexHookGraceMs: number
@@ -134,6 +138,8 @@ export class PaneManager {
         this.onPtyOutput(id)
         d.onData(id, data)
       },
+      watched: (id) => d.watched?.(id) ?? true,
+      image: (id, image) => d.onImage?.(id, image),
       exit: (id, code) => {
         this.dropPending(id)
         const r = this.recs.get(id)

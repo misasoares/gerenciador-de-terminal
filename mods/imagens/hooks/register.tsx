@@ -1,0 +1,73 @@
+import type { Register } from 'claude-code'
+
+/** imagem a mostrar: caminho absoluto e, quando se sabe, o tamanho em pixels */
+type Picture = { path: string; width?: number; height?: number }
+type Call = { tool: string; input: unknown; output?: unknown; isRunning: boolean; isErrored: boolean }
+
+const IMAGE = /\.(png|jpe?g|gif|webp|avif|bmp)$/i
+const isAbsolute = (p: unknown): p is string => typeof p === 'string' && /^(\/|[A-Za-z]:[\\/])/.test(p)
+const MAX_THUMBS = 12
+/** uma célula do terminal tem cerca do dobro da altura em relação à largura */
+const CELL_RATIO = 2
+
+function picturesOf(c: Call): Picture[] {
+  if (c.isRunning || c.isErrored) return []
+  const output = c.output as any
+  if (c.tool === 'Read') {
+    const path = (c.input as any)?.file_path
+    if (!isAbsolute(path) || !IMAGE.test(path)) return []
+    const d = output?.file?.dimensions
+    return [{ path, width: d?.originalWidth, height: d?.originalHeight }]
+  }
+  if (c.tool === 'SendUserFile') {
+    const sent: any[] = Array.isArray(output?.attachments) ? output.attachments : []
+    return sent.filter(a => isAbsolute(a?.path) && IMAGE.test(a.path)).map(a => ({ path: a.path, width: a.image_width, height: a.image_height }))
+  }
+  return []
+}
+
+/** maior caixa na proporção da imagem, dentro do limite */
+function sizeOf(p: Picture, maxColumns: number, maxRows: number): { columns: number; rows: number } {
+  const aspect = p.width && p.height ? p.width / p.height : 16 / 9
+  const columns = Math.min(maxColumns, Math.max(4, Math.round(maxRows * CELL_RATIO * aspect)))
+  const rows = Math.min(maxRows, Math.max(1, Math.round(columns / CELL_RATIO / aspect)))
+  return { columns, rows }
+}
+
+const nameOf = (p: string) => p.split(/[\\/]/).pop() ?? p
+
+/** a linha original com as imagens embaixo */
+async function draw($: any, e: any, next: any, calls: Call[]) {
+  const row = await next(e)
+  if (e.surface !== 'terminal') return row
+  const thumbs = calls.filter(c => c.tool === 'Read').flatMap(picturesOf)
+  const sent = calls.filter(c => c.tool === 'SendUserFile').flatMap(picturesOf)
+  if (thumbs.length + sent.length === 0) return row
+  const { Box, Image, Text } = $.ui.resolve(e)
+  const width = Math.max(10, (e.viewport?.columns ?? 80) - 4)
+  const picture = (p: Picture, i: number, maxColumns: number, maxRows: number) => (
+    <Image key={`${i}:${p.path}`} source={{ file: p.path, format: 'png' }} {...sizeOf(p, Math.min(width, maxColumns), maxRows)} alt={nameOf(p.path)} />
+  )
+  return (
+    <Box flexDirection="column">
+      {row}
+      {thumbs.length > 0 && (
+        <Box flexWrap="wrap" columnGap={1} paddingLeft={2}>
+          {thumbs.slice(0, MAX_THUMBS).map((p, i) => picture(p, i, 18, 4))}
+          {thumbs.length > MAX_THUMBS && <Text dimColor>+{thumbs.length - MAX_THUMBS}</Text>}
+        </Box>
+      )}
+      {sent.length > 0 && (
+        <Box flexDirection="column" paddingLeft={2}>
+          {sent.map((p, i) => picture(p, 100 + i, 72, 20))}
+        </Box>
+      )}
+    </Box>
+  )
+}
+
+export const register: Register = on => {
+  // várias ferramentas resumidas numa linha; aberta, cada uma vira um ToolUse e desenha a sua
+  on('ui.render', { component: 'ToolGroup' }, ($, e, next) => (e.props.isExpanded ? next(e) : draw($, e, next, e.props.calls as any)))
+  on('ui.render', { component: 'ToolUse' }, ($, e, next) => draw($, e, next, [e.props as any]))
+}

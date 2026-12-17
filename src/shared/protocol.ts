@@ -1,4 +1,5 @@
 import type { RecadoWire, RelayOp, RelayReply } from './recados'
+import type { TermImage } from './term-images'
 import type { ConnState, RemoteInfo } from './remote'
 import type { Account, AgentKind, AppState, Bounds, HookPayload, Layout, FilePaneMeta, MachineDetail, MachineView } from './types'
 import type { TerminalSettings } from './settings'
@@ -80,6 +81,8 @@ export type ServerMessage =
   | { t: 'reply'; id: number; ok: false; error: string }
   | { t: 'state'; state: AppState }
   | { t: 'pane.data'; paneId: string; data: string; seq: number }
+  /** imagem que as próximas células do painel citam */
+  | { t: 'pane.image'; paneId: string; image: TermImage }
   | { t: 'usage.alert'; text: string }
   | { t: 'machine'; machine: MachineView; detail?: MachineDetail }
   | { t: 'file.changed'; path: string; mtimeMs: number | null }

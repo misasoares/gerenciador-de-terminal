@@ -9,6 +9,7 @@ import { FilePane } from './FilePane'
 import { FloatControls } from './FloatControls'
 import { PaneFrame } from './PaneFrame'
 import { STATUS_DOT } from './PaneHeader'
+import { ImageLightbox } from './ImageLightbox'
 import { ConnectScreen } from './ConnectScreen'
 
 /** janela flutuante: um painel só, com cabeçalho que arrasta a janela */
@@ -59,6 +60,7 @@ export function FloatView({ paneId }: { paneId: string }) {
       <div className="float-body">
         <PaneFrame paneId={paneId} floating />
       </div>
+      <ImageLightbox />
     </div>
   )
 }

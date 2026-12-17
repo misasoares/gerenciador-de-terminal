@@ -13,11 +13,14 @@ import { isCtrlV, pathsToType } from './paste-model'
 import { acceptData } from './seq'
 import { osc52Text } from './osc52'
 import { PendingFocus } from './pending-focus'
+import { TerminalImages } from './terminal-images'
+import type { TermImage } from '../../shared/term-images'
 
 interface Entry {
   term: Terminal
   fit: FitAddon
   el: HTMLDivElement
+  images: TerminalImages
   state: 'idle' | 'attaching' | 'live'
   pending: string[]
   /** último tamanho mandado ao terminal por esta janela */
@@ -101,6 +104,7 @@ class TerminalRegistry {
     if (!e) return
     this.entries.delete(paneId)
     window.gt.send({ t: 'pane.detach', paneId })
+    e.images.dispose()
     e.term.dispose()
     e.el.remove()
   }
@@ -114,6 +118,10 @@ class TerminalRegistry {
     if (!e || !acceptData(e.seq, seq)) return
     if (e.state === 'live') e.term.write(data)
     else if (e.state === 'attaching') e.pending.push(data)
+  }
+
+  onImage(paneId: string, image: TermImage): void {
+    this.entries.get(paneId)?.images.add(image)
   }
 
   reattachAll(): void {
@@ -160,7 +168,7 @@ class TerminalRegistry {
       setUi({ focusedPaneId: paneId })
       void import('./actions').then((a) => a.markSeenIfLooking(paneId))
     })
-    const entry: Entry = { term, fit, el, state: 'idle', pending: [], size: new SizeTracker(), seq: 0 }
+    const entry: Entry = { term, fit, el, images: new TerminalImages(term, paneId), state: 'idle', pending: [], size: new SizeTracker(), seq: 0 }
     this.entries.set(paneId, entry)
     return entry
   }
@@ -174,10 +182,11 @@ class TerminalRegistry {
     e.seq = seq
     const dims = e.el.isConnected && e.el.clientWidth > 0 ? e.fit.proposeDimensions() : undefined
     try {
-      const { snapshot } = await window.gt.request<{ snapshot: string }>({ t: 'pane.attach', paneId, cols: dims?.cols, rows: dims?.rows, seq })
+      const { snapshot, images } = await window.gt.request<{ snapshot: string; images?: TermImage[] }>({ t: 'pane.attach', paneId, cols: dims?.cols, rows: dims?.rows, seq })
       if (e.seq !== seq) return // outro attach começou depois deste
       e.term.reset()
       if (dims?.cols && dims?.rows) e.term.resize(dims.cols, dims.rows)
+      for (const i of images ?? []) e.images.add(i)
       e.term.write(snapshot)
       for (const d of e.pending) e.term.write(d)
       e.pending = []

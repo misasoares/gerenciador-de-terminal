@@ -596,3 +596,14 @@ button:not(.island):active, .tab:active, .sb-session:active, .theme-card:active,
 .recados-window .rw-error { margin-top: 4px; font-size: var(--text-sm); overflow-wrap: anywhere; }
 .recados-window .rw-pares h4 { margin: 0 0 6px; }
 .recados-window .rw-par { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 0; }
+
+/* imagens dentro do terminal: por cima das células reservadas; só a imagem recebe o mouse */
+.term-images { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 5; }
+.term-image { position: absolute; left: 0; top: 0; padding: 2px; box-sizing: border-box; pointer-events: auto; cursor: zoom-in; }
+.term-image img { display: block; max-width: 100%; max-height: 100%; border-radius: 4px; }
+.term-image:hover img { filter: brightness(1.12); }
+.term-image.missing { pointer-events: none; overflow: hidden; color: var(--fg-dim); font-size: var(--text-sm); border: 1px dashed var(--border-strong); border-radius: 4px; }
+.lightbox { position: relative; width: 94vw; height: 92vh; background: var(--bg-bar); border: 1px solid var(--border-strong); border-radius: var(--radius-xl); overflow: hidden; box-shadow: var(--shadow-lg); }
+.lightbox-body { height: 100%; display: flex; flex-direction: column; outline: none; }
+.lightbox-bar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
+.lightbox-body > .media-box { flex: 1; min-height: 0; }

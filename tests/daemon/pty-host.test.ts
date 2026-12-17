@@ -46,4 +46,30 @@ describe('PtyHost', () => {
     expect(() => host.resize('d', 120, 40)).not.toThrow()
     expect(() => host.spawn({ id: 'd', shell: '/bin/cat', args: [], cwd: '/', cols: 80, rows: 24, env })).toThrow('já existe')
   })
+
+  it('sem janela o espelho responde às perguntas do programa; com janela fica calado', async () => {
+    const ask = "stty raw -echo; printf '\\033[c'; dd bs=1 count=5 2>/dev/null | od -An -c; sleep 30"
+    for (const watched of [false, true]) {
+      let out = ''
+      const h = new PtyHost({ data: (_id, d) => (out += d), exit: () => {}, watched: () => watched })
+      host = h
+      h.spawn({ id: 'q', shell: '/bin/sh', args: ['-c', ask], cwd: '/', cols: 80, rows: 24, env })
+      if (watched) {
+        await new Promise((r) => setTimeout(r, 400))
+        expect(out).not.toContain('?')
+      } else await waitFor(() => out.includes('?'))
+      h.killAll()
+    }
+  })
+
+  it('guarda as imagens do painel e o retrato mantém as células delas', async () => {
+    const { host, out } = make()
+    const path = Buffer.from('/tmp/a b.png').toString('base64')
+    const cell = '\u{10EEEE}\u0305\u030d'
+    host.spawn({ id: 'i', shell: '/bin/sh', args: ['-c', `printf '\\033_Ga=T,U=1,f=100,t=f,i=77,c=2,r=1;${path}\\033\\\\\\033[38;2;0;0;77m${cell}\\033[39mfim'; sleep 30`], cwd: '/', cols: 80, rows: 24, env })
+    await waitFor(() => out.get('i')?.includes('fim'))
+    expect(host.images('i')).toEqual([{ id: 77, cols: 2, rows: 1, path: '/tmp/a b.png', png: null }])
+    expect(host.serialize('i')).toContain(cell)
+    expect(out.get('i')).not.toContain('\x1b_G')
+  })
 })

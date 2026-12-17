@@ -303,6 +303,10 @@ export class Daemon {
           if (seq !== undefined) c.send({ t: 'pane.data', paneId: id, data, seq })
         }
       },
+      watched: (id) => [...(this.server?.conns ?? [])].some((c) => c.subscriptions.has(id)),
+      onImage: (id, image) => {
+        for (const c of this.server?.conns ?? []) if (c.subscriptions.has(id)) c.send({ t: 'pane.image', paneId: id, image })
+      },
       onChange: () => this.changed(),
       codexHookGraceMs: this.o.codexHookGraceMs ?? 20_000,
       mcp: this.mcpSpec,
@@ -1111,7 +1115,7 @@ export class Daemon {
         conn.unmute(req.paneId)
         const snapshot = this.panes.host.serialize(req.paneId)
         conn.subscriptions.set(req.paneId, req.seq ?? 0)
-        return { snapshot }
+        return { snapshot, images: this.panes.host.images(req.paneId) }
       }
       case 'pane.detach':
         conn.unmute(req.paneId)

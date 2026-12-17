@@ -106,6 +106,9 @@ function bootWorkspace(): void {
       case 'pane.data':
         terminals.onData(e.paneId, e.data, e.seq)
         break
+      case 'pane.image':
+        terminals.onImage(e.paneId, e.image)
+        break
       case 'pane.resync':
         terminals.resync(e.paneId)
         break
@@ -179,6 +182,9 @@ function bootFloat(paneId: string): void {
       }
       case 'pane.data':
         terminals.onData(e.paneId, e.data, e.seq)
+        break
+      case 'pane.image':
+        terminals.onImage(e.paneId, e.image)
         break
       case 'pane.resync':
         terminals.resync(e.paneId)

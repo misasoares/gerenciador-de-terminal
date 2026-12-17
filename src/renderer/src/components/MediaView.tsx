@@ -45,7 +45,7 @@ export function MediaView(o: {
 const CLICK_SLOP = 4
 
 /** pinça ou ⌘/Ctrl + roda: zoom no cursor · roda ou arraste: anda pela imagem · clique: ajustar ↔ 100% */
-function ImageView(o: { src: string; fit: boolean; onFitChange(fit: boolean): void; alignTop: boolean; onError(): void; onSize?(size: Size): void }) {
+export function ImageView(o: { src: string; fit: boolean; onFitChange(fit: boolean): void; alignTop: boolean; onError(): void; onSize?(size: Size): void }) {
   const box = useRef<HTMLDivElement>(null)
   const [boxSize, setBoxSize] = useState<Size>({ w: 0, h: 0 })
   const [img, setImg] = useState<Size | null>(null)

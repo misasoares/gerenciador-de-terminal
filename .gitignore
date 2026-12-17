@@ -16,3 +16,7 @@ promo-videos/assets/seq/
 # capturas brutas do post do LinkedIn (a imagem final vai para docs/imagens)
 promo-videos/assets/screens/linkedin/*/
 promo-videos/assets/screens/linkedin/linkedin-painel.png
+
+# gerados pelo Claude ao carregar o mod
+mods/*/tsconfig.json
+mods/*/.claude-plugin/types/
