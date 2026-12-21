@@ -133,6 +133,9 @@ button:disabled { opacity: 0.5; cursor: default; }
 .pane.focused { outline-color: var(--accent); }
 .pane.needs-you { outline: 2px solid var(--state-needs-you); outline-offset: -2px; }
 .pane.flash-outline { animation: outline-flash var(--dur-slow) var(--ease-standard); }
+/* microfone do ditado remoto: sobre o terminal, sem empurrar o conteúdo */
+.pane-mic { position: absolute; top: 34px; right: 14px; z-index: 5; max-width: calc(100% - 28px); padding: 3px 8px; border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--bg-raised); color: var(--fg); font-size: var(--text-md); pointer-events: none; }
+.pane-mic.recording { border-color: var(--error); color: var(--error); }
 @keyframes outline-flash { 0%, 60% { outline: 3px solid var(--flash); outline-offset: -3px; } }
 
 .pane-header { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px 0 0; background: var(--bg-bar); border-bottom: 1px solid var(--border); white-space: nowrap; overflow: hidden; cursor: grab; font-size: var(--text-md); flex-shrink: 0; }

@@ -14,6 +14,7 @@ import { acceptData } from './seq'
 import { osc52Text } from './osc52'
 import { PendingFocus } from './pending-focus'
 import { TerminalImages } from './terminal-images'
+import { noteKey } from './mic-capture'
 import type { TermImage } from '../../shared/term-images'
 
 interface Entry {
@@ -145,6 +146,7 @@ class TerminalRegistry {
     term.registerLinkProvider(fileLinkProvider(term, paneId))
     term.open(el)
     term.attachCustomKeyEventHandler((ev) => {
+      if (REMOTE && ev.type === 'keydown') noteKey(paneId)
       const d = decideKey(ev)
       if (d === 'send-shift-enter') window.gt.send({ t: 'pane.input', paneId, data: SHIFT_ENTER_SEQUENCE })
       // janela remota: o Claude de lá leria a área de transferência da máquina, não a do Mac

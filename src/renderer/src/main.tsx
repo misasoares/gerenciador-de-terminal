@@ -9,6 +9,7 @@ import { leaves } from './layout'
 import { getUi, setLayoutOwner, setUi } from './store'
 import { errorMessage } from './api'
 import { startFocusSync } from './focus-sync'
+import { startMic } from './mic-capture'
 import { syncKeybindings } from './shortcuts'
 import { terminals } from './terminals'
 import { emitFileChanged } from './file-events'
@@ -16,7 +17,7 @@ import { emitTeamChanged } from './team-events'
 import { arrivedFromOutside, mergeIncomingLayout } from './workspaces-model'
 import { ReopenWorkspaces } from './components/ReopenWorkspaces'
 import { FloatView } from './components/FloatView'
-import { FLOAT_PANE, UPDATED_TO } from './view'
+import { FLOAT_PANE, REMOTE, UPDATED_TO } from './view'
 import { resumeAll } from './flows'
 import { updatedNotice } from './update-model'
 import { applyAppearance, initAppearance } from './appearance'
@@ -145,6 +146,7 @@ function bootWorkspace(): void {
   })
   window.addEventListener('focus', () => markSeenIfLooking(getUi().focusedPaneId))
   startFocusSync()
+  if (REMOTE) startMic()
   window.gt.onReveal((paneId) => revealPane(paneId))
   window.gt.onUpdate((s) => setUi({ update: s }))
   window.gt.updateStatus().then((s) => setUi({ update: s })).catch(() => {})
@@ -172,6 +174,7 @@ function bootFloat(paneId: string): void {
   setLayoutOwner(false)
   setUi({ focusedPaneId: paneId })
   startFocusSync()
+  if (REMOTE) startMic()
   window.gt.onEvent((e) => {
     switch (e.t) {
       case 'state': {

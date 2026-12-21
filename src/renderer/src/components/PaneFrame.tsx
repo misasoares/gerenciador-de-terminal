@@ -19,6 +19,7 @@ export function PaneFrame({ paneId, onAddProject, floating }: { paneId: string; 
   const missing = useUi((s) => s.missingResume.includes(paneId))
   const accounts = useUi((s) => s.app?.accounts)
   const userHome = useUi((s) => s.app?.userHome ?? '')
+  const mic = useUi((s) => (s.mic?.paneId === paneId ? s.mic : null))
   const [zone, setZone] = useState<DropZone | null>(null)
   const [compact, setCompact] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -100,6 +101,11 @@ export function PaneFrame({ paneId, onAddProject, floating }: { paneId: string; 
           <div className="pane-dead-actions">
             <button onClick={() => closeDeadPane(paneId)}>Fechar</button>
           </div>
+        </div>
+      )}
+      {mic && (
+        <div className={mic.recording ? 'pane-mic recording' : 'pane-mic'} role="status">
+          {mic.text}
         </div>
       )}
       {zone && <div className={`drop-zone drop-${zone}`} />}
