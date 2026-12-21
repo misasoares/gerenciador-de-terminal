@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import type { GitStatus } from '../../shared/types'
 import { parseStatus } from './parse'
-import { git } from './run'
+import { git, gitBackground } from './run'
 
 export class GitMonitor {
   private status = new Map<string, GitStatus>()
@@ -11,34 +11,36 @@ export class GitMonitor {
   private tracked = new Set<string>()
   private pollTimer: NodeJS.Timeout | null = null
   private fetchTimer: NodeJS.Timeout | null = null
-  /** worktrees com painel aberto: polling a cada pollMs; null = todas (antes do daemon informar) */
+  /** worktrees com painel aberto: polling a cada pollMs; null = todas (antes do daemon informar).
+   *  As outras só atualizam pelo watcher do .git (commit, add, checkout, fetch) e ao ganhar painel. */
   private hot: Set<string> | null = null
   /** alguma janela do app em foco; sem foco, só o watcher do .git e os hooks atualizam */
   private active = true
-  private lastPoll = new Map<string, number>()
 
   constructor(
     private onChange: (path?: string) => void,
-    private opts: { pollMs: number; coldPollMs?: number; debounceMs: number } = { pollMs: 10_000, debounceMs: 300 },
+    private opts: { pollMs: number; debounceMs: number } = { pollMs: 10_000, debounceMs: 300 },
   ) {}
 
-  /** quem está aberto e se o app está em uso; voltar ao foco atualiza tudo de uma vez */
+  /** quem está aberto e se o app está em uso; voltar ao foco atualiza as abertas; abrir painel atualiza aquela */
   setPriority(hot: Iterable<string>, active: boolean): void {
+    const prev = this.hot
     this.hot = new Set(hot)
     const woke = active && !this.active
     this.active = active
-    if (woke) for (const p of this.tracked) this.refresh(p)
+    for (const p of this.tracked) {
+      if (!this.hot.has(p)) continue
+      if (woke || (prev && !prev.has(p))) this.refresh(p)
+    }
+  }
+
+  private isHot(p: string): boolean {
+    return !this.hot || this.hot.has(p)
   }
 
   private poll(): void {
     if (!this.active) return
-    const now = Date.now()
-    const cold = this.opts.coldPollMs ?? this.opts.pollMs * 6
-    for (const p of this.tracked) {
-      // margem de meio intervalo: o setInterval atrasa um pouco e pularia uma volta inteira
-      if (this.hot && !this.hot.has(p) && now - (this.lastPoll.get(p) ?? 0) < cold - this.opts.pollMs / 2) continue
-      this.refresh(p)
-    }
+    for (const p of this.tracked) if (this.isHot(p)) this.refresh(p)
   }
 
   get(worktreePath: string): GitStatus | null {
@@ -59,7 +61,6 @@ export class GitMonitor {
       clearTimeout(this.debounce.get(p))
       this.debounce.delete(p)
       this.status.delete(p)
-      this.lastPoll.delete(p)
     }
     for (const p of next) {
       if (this.tracked.has(p)) continue
@@ -85,8 +86,7 @@ export class GitMonitor {
   }
 
   async refreshNow(p: string): Promise<void> {
-    this.lastPoll.set(p, Date.now())
-    const r = await git(p, ['status', '--porcelain=v2', '--branch'])
+    const r = await gitBackground(p, ['status', '--porcelain=v2', '--branch'])
     if (!this.tracked.has(p)) return
     const prev = this.status.get(p)
     const next: GitStatus = r.ok
@@ -107,7 +107,7 @@ export class GitMonitor {
   startFetch(projects: () => string[], intervalMs: number): void {
     const run = async (): Promise<void> => {
       for (const pp of projects()) {
-        const r = await git(pp, ['fetch', '--all', '--prune', '--quiet'], 60_000)
+        const r = await gitBackground(pp, ['fetch', '--all', '--prune', '--quiet'], 60_000)
         const err = r.ok ? null : r.stderr.trim().split('\n')[0] || 'git fetch falhou'
         if ((this.fetchErrors.get(pp) ?? null) !== err) {
           this.fetchErrors.set(pp, err)
@@ -129,7 +129,6 @@ export class GitMonitor {
     this.debounce.clear()
     this.watchers.clear()
     this.tracked.clear()
-    this.lastPoll.clear()
   }
 
   private async watch(p: string): Promise<void> {

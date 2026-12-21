@@ -29,3 +29,28 @@ export function git(cwd: string, args: string[], timeoutMs = 5000, extraEnv: Rec
     )
   })
 }
+
+/** fila com no máximo n tarefas rodando ao mesmo tempo, na ordem de chegada */
+export function createLimiter(n: number): <T>(task: () => Promise<T>) => Promise<T> {
+  let running = 0
+  const waiting: (() => void)[] = []
+  return async (task) => {
+    // a vaga passa direto de quem termina para o próximo da fila: ninguém que chega depois fura
+    if (running >= n) await new Promise<void>((r) => waiting.push(r))
+    else running++
+    try {
+      return await task()
+    } finally {
+      const next = waiting.shift()
+      if (next) next()
+      else running--
+    }
+  }
+}
+
+// git de segundo plano (status, worktree list, fetch): com dezenas de worktrees não sai uma rajada de processos de uma vez
+const background = createLimiter(4)
+
+export function gitBackground(cwd: string, args: string[], timeoutMs = 5000): Promise<GitResult> {
+  return background(() => git(cwd, args, timeoutMs))
+}

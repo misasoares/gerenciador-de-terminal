@@ -1,5 +1,5 @@
 import type { WorktreeInfo } from '../shared/types'
-import { git } from './git/run'
+import { git, gitBackground } from './git/run'
 import { parseWorktreeList } from './git/parse'
 
 export interface Location {
@@ -22,7 +22,7 @@ export async function gitToplevel(cwd: string): Promise<string | null> {
 export async function listWorktrees(
   dir: string,
 ): Promise<{ ok: true; worktrees: WorktreeInfo[] } | { ok: false; error: string }> {
-  const r = await git(dir, ['worktree', 'list', '--porcelain', '-z'])
+  const r = await gitBackground(dir, ['worktree', 'list', '--porcelain', '-z'])
   if (!r.ok) return { ok: false, error: r.stderr.trim().split('\n')[0] || 'git worktree list falhou' }
   const worktrees = parseWorktreeList(r.stdout)
   if (worktrees.length === 0) return { ok: false, error: 'nenhuma worktree encontrada' }

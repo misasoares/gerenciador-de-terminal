@@ -70,9 +70,10 @@ export interface DaemonOptions {
   hibernateCheckMs?: number
   /** sobrescreve os minutos das Preferências (testes) */
   hibernateThresholdMs?: number
+  /** git status das worktrees com painel aberto (padrão 10 s) */
   gitPollMs?: number
-  /** worktrees sem painel aberto (padrão: 6× gitPollMs) */
-  gitColdPollMs?: number
+  /** volta de segurança do `git worktree list` (padrão 5 min); o normal é o watcher do .git avisar */
+  worktreePollMs?: number
   fetchIntervalMs?: number
   conflictsDebounceMs?: number
   /** shell usado para detectar claude/codex (testes injetam um falso) */
@@ -287,9 +288,12 @@ export class Daemon {
     })
 
     this.monitor = new GitMonitor((p) => {
-      if (p) this.onWorktreeChanged(p)
+      if (p) {
+        this.syncBranch(p)
+        this.onWorktreeChanged(p)
+      }
       this.changed(false)
-    }, { pollMs: this.o.gitPollMs ?? 10_000, coldPollMs: this.o.gitColdPollMs, debounceMs: 300 })
+    }, { pollMs: this.o.gitPollMs ?? 10_000, debounceMs: 300 })
     // worktrees criadas/removidas: os painéis recalculam onde estão (e desfazem dedução de worktree que sumiu)
     this.registry = new ProjectRegistry(p.projects, () => {
       this.changed()
@@ -385,10 +389,12 @@ export class Daemon {
     this.refreshLogins()
     await this.registry.refreshAll()
     this.monitor.startFetch(() => this.registry.list().map((c) => c.path), this.o.fetchIntervalMs ?? p.fetchIntervalMin * 60_000)
-    // worktrees criadas/removidas por fora (Claude, subagente, git na mão) entram e saem da lista
+    // worktrees criadas/removidas por fora (Claude, subagente, git na mão) entram e saem da lista pelo
+    // watcher do .git; a volta lenta pega o que ele não vê (pasta da worktree apagada à mão)
+    this.registry.watchAll()
     this.worktreeTimer = setInterval(() => {
       this.registry.refreshAll().catch((e) => console.error('refresh de worktrees falhou', e))
-    }, this.o.gitPollMs ?? 10_000)
+    }, this.o.worktreePollMs ?? 300_000)
     this.pollTimer = setInterval(() => {
       this.panes.poll().catch((e) => console.error('poll falhou', e))
     }, this.o.pollMs ?? 2000)
@@ -437,6 +443,7 @@ export class Daemon {
     if (this.teamChangedTimer) clearTimeout(this.teamChangedTimer)
     if (this.saveTimer) clearTimeout(this.saveTimer)
     this.monitor.stop()
+    this.registry.stop()
     this.usage.stop()
     this.machine.stop()
     if (this.machineDetailTimer) clearInterval(this.machineDetailTimer)
@@ -999,6 +1006,15 @@ export class Daemon {
     const { project, worktree } = this.findWorktree(p)
     await removeWorktree({ mainPath: project.path, worktree, force, deleteBranch })
     await this.registry.refresh(project.path)
+  }
+
+  /** checkout numa worktree: o `git status` vê antes; a lista de worktrees (branch de cada uma) relista só aquele projeto */
+  private syncBranch(worktreePath: string): void {
+    const st = this.monitor.get(worktreePath)
+    if (!st || st.error) return
+    const project = this.registry.list().find((c) => this.registry.worktrees(c.path).some((w) => w.path === worktreePath))
+    const wt = project && this.registry.worktrees(project.path).find((w) => w.path === worktreePath)
+    if (project && wt && wt.branch !== st.branch) void this.registry.refresh(project.path)
   }
 
   private onWorktreeChanged(worktreePath: string): void {

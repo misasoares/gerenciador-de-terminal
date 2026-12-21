@@ -3,6 +3,7 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { ProjectRegistry } from '../../src/daemon/projects'
 import { makeRepo, type TestRepo } from '../helpers/repo'
+import { waitFor } from '../helpers/wait'
 
 let repo: TestRepo | null = null
 afterEach(() => { repo?.cleanup(); repo = null })
@@ -44,6 +45,30 @@ describe('ProjectRegistry', () => {
     const reg = new ProjectRegistry([], () => {})
     expect(await reg.locate(repo.dir)).toBeNull()
     expect(await reg.locate('/')).toBeNull()
+  })
+
+  it('worktree criada ou removida por fora aparece/some sozinha (watcher do .git), sem polling', async () => {
+    repo = makeRepo()
+    const reg = new ProjectRegistry([{ path: repo.dir, name: 'meu projeto', defaultAccountId: null }], () => {})
+    try {
+      await reg.refreshAll()
+      reg.watchAll()
+      await new Promise((r) => setTimeout(r, 200)) // watcher pronto
+      const a = path.join(repo.root, 'wt a')
+      repo.git('worktree', 'add', '-b', 'a', a)
+      await waitFor(() => reg.worktrees(repo!.dir).some((w) => w.path === a))
+      const b = path.join(repo.root, 'wt b')
+      repo.git('worktree', 'add', '-b', 'b', b) // a pasta .git/worktrees já existe: o 2º precisa do watcher nela
+      await waitFor(() => reg.worktrees(repo!.dir).some((w) => w.path === b))
+      repo.git('worktree', 'remove', a)
+      repo.git('worktree', 'remove', b) // o git apaga .git/worktrees vazia
+      await waitFor(() => reg.worktrees(repo!.dir).length === 1)
+      const c = path.join(repo.root, 'wt c')
+      repo.git('worktree', 'add', '-b', 'c', c) // recriada: o watcher volta a olhar a pasta nova
+      await waitFor(() => reg.worktrees(repo!.dir).some((w) => w.path === c))
+    } finally {
+      reg.stop()
+    }
   })
 
   it('refresh registra erro quando a pasta some', async () => {

@@ -28,11 +28,11 @@ describe('GitMonitor', () => {
     expect(mon.get(repo.dir)).toBeNull()
   })
 
-  it('worktree sem painel atualiza no intervalo longo; sem foco, pausa; voltar ao foco atualiza', async () => {
+  it('worktree sem painel não faz polling; abrir painel nela atualiza; sem foco, pausa; foco atualiza só as abertas', async () => {
     repo = makeRepo()
     const other = makeRepo()
     try {
-      mon = new GitMonitor(() => {}, { pollMs: 100, coldPollMs: 60_000, debounceMs: 10 })
+      mon = new GitMonitor(() => {}, { pollMs: 100, debounceMs: 10 })
       mon.track([repo.dir, other.dir])
       await waitFor(() => mon!.get(repo!.dir) && mon!.get(other.dir))
       mon.setPriority([repo.dir], true)
@@ -40,14 +40,35 @@ describe('GitMonitor', () => {
       other.write('a.txt', 'x')
       await waitFor(() => mon!.get(repo!.dir)?.changed === 1)
       await new Promise((r) => setTimeout(r, 400))
-      expect(mon.get(other.dir)?.changed).toBe(0) // frio: só daqui a 60 s
+      expect(mon.get(other.dir)?.changed).toBe(0) // sem painel: nada de polling
       mon.setPriority([repo.dir], false)
       await new Promise((r) => setTimeout(r, 300)) // o git status em curso termina
       repo.write('b.txt', 'x')
       await new Promise((r) => setTimeout(r, 400))
       expect(mon.get(repo.dir)?.changed).toBe(1) // sem foco: parado
       mon.setPriority([repo.dir], true)
-      await waitFor(() => mon!.get(repo!.dir)?.changed === 2 && mon!.get(other.dir)?.changed === 1)
+      await waitFor(() => mon!.get(repo!.dir)?.changed === 2)
+      await new Promise((r) => setTimeout(r, 300))
+      expect(mon.get(other.dir)?.changed).toBe(0) // voltar ao foco não varre as fechadas
+      mon.setPriority([repo.dir, other.dir], true) // abriu um painel nela
+      await waitFor(() => mon!.get(other.dir)?.changed === 1)
+    } finally {
+      other.cleanup()
+    }
+  })
+
+  it('worktree sem painel atualiza quando o .git muda (git add, commit)', async () => {
+    repo = makeRepo()
+    const other = makeRepo()
+    try {
+      mon = new GitMonitor(() => {}, { pollMs: 100, debounceMs: 10 })
+      mon.track([repo.dir, other.dir])
+      await waitFor(() => mon!.get(other.dir))
+      mon.setPriority([repo.dir], true)
+      await new Promise((r) => setTimeout(r, 200)) // watcher do .git pronto
+      other.write('a.txt', 'x')
+      other.git('add', 'a.txt')
+      await waitFor(() => mon!.get(other.dir)?.changed === 1)
     } finally {
       other.cleanup()
     }
