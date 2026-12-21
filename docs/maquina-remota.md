@@ -65,6 +65,22 @@ O daemon da máquina roda a mesma versão do seu app. Depois de atualizar o Mac:
 - com sessões paradas, pergunta antes ("as sessões fecham e voltam em Retomar");
 - com alguma sessão trabalhando, não interrompe: mostra uma faixa e pergunta quando todas pararem.
 
+## Ditado por voz
+
+Segurar o espaço numa sessão remota do Claude grava pelo microfone do Mac; a transcrição é do próprio Claude.
+Só funciona com o app no Mac.
+
+- Ligue o ditado uma vez em cada usuário da máquina, com `/voice` no Claude. A conta precisa ter login do claude.ai.
+- Vale para terminais abertos depois da atualização. Nos antigos, abra a sessão de novo.
+- No primeiro uso de cada conexão, o app pergunta se ela pode usar o microfone. Responda e segure o espaço de novo.
+  Para mudar a resposta: "Conectar a uma máquina remota…" → Perguntar de novo.
+- O painel mostra "● microfone" enquanto grava. O microfone fecha quando você solta o espaço, troca de painel ou de
+  janela, perde a conexão ou passa de 10 minutos.
+- "O macOS bloqueou o microfone": libere o Gerenciador de Terminal em Ajustes › Privacidade e Segurança › Microfone.
+
+Como funciona: os painéis remotos usam um `arecord` do app (em `mic/bin`, na pasta do daemon), e o `ALSA_CONFIG_PATH`
+esconde a placa de som da máquina. Por isso, outros programas desses painéis ficam sem o som de lá pelo ALSA.
+
 ## Recados entre conexões
 
 Com duas conexões abertas no app (por exemplo, o usuário do cliente e o seu), uma sessão pode pedir algo a outra. Serve

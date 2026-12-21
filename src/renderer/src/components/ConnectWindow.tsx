@@ -16,6 +16,8 @@ export function ConnectWindow() {
   const [newClient, setNewClient] = useState<{ name: string; user: string } | null>(null)
   const [status, setStatus] = useState<{ state: ConnState; info: RemoteInfo } | null>(null)
   const [error, setError] = useState<string | null>(null)
+  /** permissão do microfone da conexão escolhida; null = ainda não perguntou */
+  const [mic, setMic] = useState<boolean | null>(null)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -82,6 +84,20 @@ export function ConnectWindow() {
     } finally {
       setBusy(false)
     }
+  }
+
+  const micId = machine && client ? connId(machine.id, client.id) : null
+  useEffect(() => {
+    let current = true
+    setMic(null)
+    if (micId) void window.gt.mic.get(micId).then((v) => current && setMic(v))
+    return () => {
+      current = false
+    }
+  }, [micId])
+  const forgetMic = async () => {
+    if (!micId) return
+    await window.gt.mic.forget(micId).then(() => setMic(null), (e) => setError(errorMessage(e)))
   }
 
   const devOk = DEV_NAME_RE.test(dev)
@@ -156,6 +172,14 @@ export function ConnectWindow() {
             <div className="cw-dest sb-dim">
               → {client.user}@{machine.address}
               {machine.port ? `:${machine.port}` : ''}
+            </div>
+          )}
+          {mic !== null && (
+            <div className="cw-dest sb-dim">
+              Microfone: {mic ? 'permitido' : 'não permitido'}{' '}
+              <button onClick={() => void forgetMic()} disabled={busy} title="O app volta a perguntar no próximo ditado">
+                Perguntar de novo
+              </button>
             </div>
           )}
           {newClient && (
