@@ -23,6 +23,9 @@ export type WorkspaceCommand =
   | { t: 'open-file'; path: string; line: number | null }
   | { t: 'pick-file'; root: string }
 
+/** 'asked' = a pergunta acabou de ser respondida com sim (o foco mudou): é preciso segurar o espaço de novo */
+export type MicAllow = 'ok' | 'asked' | 'denied' | 'os-denied' | 'unsupported'
+
 export interface GtApi {
   request<T = unknown>(req: ClientRequest): Promise<T>
   send(req: ClientRequest): void
@@ -65,6 +68,14 @@ export interface GtApi {
     paste(): Promise<{ kind: 'paths'; paths: string[] } | { kind: 'text' }>
     /** janela remota: envia estes arquivos do Mac para a máquina (arrastar) e devolve os caminhos de lá */
     upload(localPaths: string[]): Promise<string[]>
+  }
+  /** microfone deste computador para o ditado das sessões remotas */
+  mic: {
+    /** a conexão desta janela pode usar o microfone? Pergunta na primeira vez */
+    allow(): Promise<MicAllow>
+    /** resposta guardada de uma conexão; null = ainda não perguntou */
+    get(connId: string): Promise<boolean | null>
+    forget(connId: string): Promise<void>
   }
   notify(o: { paneId: string; title: string; body: string }): void
   setBadge(text: string): void

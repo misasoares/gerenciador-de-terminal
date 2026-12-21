@@ -40,6 +40,11 @@ const api: GtApi = {
     paste: () => ipcRenderer.invoke('gt:remotes:paste'),
     upload: (localPaths) => ipcRenderer.invoke('gt:remotes:upload', localPaths),
   },
+  mic: {
+    allow: () => ipcRenderer.invoke('gt:mic:allow'),
+    get: (id) => ipcRenderer.invoke('gt:mic:get', id),
+    forget: (id) => ipcRenderer.invoke('gt:mic:forget', id),
+  },
   notify: (o) => ipcRenderer.send('gt:notify', o),
   setBadge: (text: string) => ipcRenderer.send('gt:setBadge', text),
   copyText: (text: string) => ipcRenderer.invoke('gt:copyText', text),

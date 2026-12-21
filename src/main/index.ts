@@ -1,10 +1,10 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, shell } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, session, shell, systemPreferences } from 'electron'
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { ClientRequest } from '../shared/protocol'
-import type { ConfirmOptions, MenuItemSpec, WorkspaceCommand } from '../shared/bridge'
+import type { ConfirmOptions, MenuItemSpec, WorkspaceCommand, MicAllow } from '../shared/bridge'
 import type { WorkspaceSummary } from '../shared/types'
 import { DaemonLink } from './daemon-link'
 import { buildMenu } from './menu'
@@ -20,6 +20,8 @@ import { pastePlan, UPLOAD_MAX_BYTES } from './remote/upload'
 import { openRemote } from './remote/session'
 import { systemSsh } from './remote/ssh'
 import { Contexts, type DaemonContext } from './contexts'
+import { MicAuth } from './mic-auth'
+import { allowPermission } from './mic-permission'
 import { RecadoAuth } from './recados/auth'
 import { RecadoBridge } from './recados/bridge'
 import { mergeHistory, type RecadosView } from '../shared/recados-history'
@@ -75,6 +77,7 @@ const contexts: Contexts = new Contexts({ key: 'local', label: null, service, ma
 
 /** quem pode mandar recado a quem, entre conexões */
 const recadoAuth = new RecadoAuth(path.join(home, 'recados.json'))
+const micAuth = new MicAuth(path.join(home, 'microfone.json'))
 const recados = new RecadoBridge({
   peers: () => contexts.all().map(peerOf),
   known: () => allConns(loadRemotes(path.join(home, 'remotos.json'))).filter((c) => !contexts.get(c.id)).map(namesOf),
@@ -445,10 +448,47 @@ ipcMain.handle('gt:remotes:remove', async (_e, machineId: string, clientId: stri
     await disconnectRemote(id)
     lastRemoteState.delete(id)
     recadoAuth.forget(id)
+    micAuth.forget(id)
   }
   updateRemotes((x) => removeRemote(x, machineId, clientId).next)
   return loadRemotes(remotesFile)
 })
+/** conexões com a pergunta do microfone na tela: insistir no espaço não abre outra */
+const micAsking = new Set<string>()
+ipcMain.handle('gt:mic:allow', async (e): Promise<MicAllow> => {
+  const ctx = ctxOf(e)
+  if (process.platform !== 'darwin' || !ctx.remote) return 'unsupported'
+  const saved = micAuth.get(ctx.key)
+  if (saved === false) return 'denied'
+  if (saved === null) {
+    if (micAsking.has(ctx.key)) return 'denied'
+    micAsking.add(ctx.key)
+    try {
+      const opts = {
+        type: 'question' as const,
+        message: `Permitir que as sessões de ${ctx.label} usem o microfone deste Mac?`,
+        detail: 'Só enquanto você dita no painel em foco. Dá para desfazer em Conectar a uma máquina remota.',
+        buttons: ['Permitir', 'Não permitir'],
+        // quem está segurando o espaço não pode responder "Permitir" sem querer
+        defaultId: 1,
+        cancelId: 1,
+      }
+      const w = winOf(e)
+      const shownAt = Date.now()
+      const r = w ? await dialog.showMessageBox(w, opts) : await dialog.showMessageBox(opts)
+      // o espaço ainda está pressionado quando a pergunta aparece e pode acionar o botão: não vale como resposta
+      if (Date.now() - shownAt < 700) return 'denied'
+      micAuth.set(ctx.key, r.response === 0)
+      if (r.response !== 0) return 'denied'
+    } finally {
+      micAsking.delete(ctx.key)
+    }
+  }
+  if (!(await systemPreferences.askForMediaAccess('microphone'))) return 'os-denied'
+  return saved === null ? 'asked' : 'ok'
+})
+ipcMain.handle('gt:mic:get', (_e, id: string) => micAuth.get(id))
+ipcMain.handle('gt:mic:forget', (_e, id: string) => micAuth.forget(id))
 ipcMain.handle('gt:remotes:connect', (_e, id: string) => connectRemoteId(id))
 ipcMain.handle('gt:remotes:list', () => {
   const open = new Set(loadRemotes(remotesFile).open)
@@ -722,6 +762,8 @@ app.on('will-quit', () => {
 registerMediaScheme()
 
 app.whenReady().then(async () => {
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, done, d) => done(allowPermission(permission, d)))
+  session.defaultSession.setPermissionCheckHandler((_wc, permission, _origin, d) => allowPermission(permission, d))
   handleMediaProtocol((key) => {
     const remote = contexts.get(key)?.remote
     return remote ? (p, start, count) => remote.readFile(p, start, count) : null
