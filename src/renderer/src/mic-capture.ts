@@ -5,7 +5,8 @@ import { getUi, setUi, subscribeUi } from './store'
 /** microfone do computador em pedaços de 100 ms, mono a 16 kHz (o Chromium converte a taxa) */
 async function capture(onChunk: (s: Float32Array) => void): Promise<() => void> {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: true } })
-  const ctx = new AudioContext({ sampleRate: 16000 })
+  // sem saída de som: preso ao alto-falante, o contexto para calado quando a saída falha ou some
+  const ctx = new AudioContext({ sampleRate: 16000, sinkId: { type: 'none' } } as AudioContextOptions)
   const release = () => {
     for (const t of stream.getTracks()) t.stop()
     void ctx.close().catch(() => {})
