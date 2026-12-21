@@ -11,6 +11,7 @@ import { normalizeSettings } from '../shared/settings'
 import { APP_VERSION, BUILD_ID } from '../shared/build'
 import { buildCommand, suggestAccount, validateAccounts } from './accounts'
 import type { McpServerSpec } from './agent-profiles'
+import { MicBroker } from './mic'
 import { GitMonitor } from './git/monitor'
 import { writeImageMod } from './image-mod'
 import { checkTargets, CLAUDE_HOOK_EVENTS, CODEX_HOOK_EVENTS, hookCommand, hookScriptName, hookTargets, installHooks, shouldWriteHookScript, writeHookScript } from './hooks'
@@ -173,6 +174,8 @@ export class Daemon {
   private get imageModDir(): string {
     return path.join(this.o.home, 'mods', 'imagens')
   }
+
+  private readonly mic = new MicBroker(() => this.server?.conns ?? [])
 
   private get mcpSpec(): McpServerSpec {
     return { configPath: this.mcpConfigPath, command: this.o.nodeBinary ?? process.execPath, args: [this.o.mcpScriptPath ?? path.join(__dirname, 'gt-mcp.js')], modDir: this.imageModDir }
@@ -1174,6 +1177,18 @@ export class Daemon {
       }
       case 'mcp.call':
         return this.mcpCall(await this.callerOf(req.callerPaneId, req.callerPid), req.tool, req.args ?? {})
+      case 'mic.open': {
+        const paneId = await this.callerOf(req.paneId, req.pid)
+        // o arecord morreu nesse meio-tempo: o onClose dele já passou e ninguém encerraria a gravação
+        if (!this.server?.conns.has(conn)) throw new Error('microfone: o gravador já saiu')
+        return this.mic.open(conn, paneId)
+      }
+      case 'mic.audio':
+        this.mic.audio(conn, req.micId, req.data)
+        return null
+      case 'mic.end':
+        this.mic.end(conn, req.micId, req.reason)
+        return null
       case 'float.set': {
         const w = this.floatOwner(req.paneId, conn.workspaceId)
         for (const x of this.persisted.workspaces) x.floating = x.floating.filter((id) => id !== req.paneId)

@@ -4,7 +4,7 @@ import type { ConnState, RemoteInfo } from './remote'
 import type { Account, AgentKind, AppState, Bounds, HookPayload, Layout, FilePaneMeta, MachineDetail, MachineView } from './types'
 import type { TerminalSettings } from './settings'
 
-export const PROTOCOL_VERSION = 4
+export const PROTOCOL_VERSION = 5
 
 export type ClientRequest =
   | { t: 'hello'; role: 'app' | 'hook'; version: number; workspaceId?: string; /** conexão de serviço do app: leva recados entre daemons */ relay?: boolean }
@@ -69,6 +69,12 @@ export type ClientRequest =
   | { t: 'recado.deliver'; wire: RecadoWire }
   | { t: 'recado.list' }
   | { t: 'recado.cancel'; id: string }
+  /** substituto do arecord (sessão remota) pede o microfone da janela em foco → { micId } */
+  | { t: 'mic.open'; paneId: string; pid: number }
+  /** janela → daemon: PCM S16LE 16 kHz mono em base64; tem resposta, para a janela medir o atraso */
+  | { t: 'mic.audio'; micId: string; data: string }
+  /** janela → daemon: parou por conta própria (sem foco, sem permissão, tempo máximo) */
+  | { t: 'mic.end'; micId: string; reason: string | null }
 
 /** id 0 = sem resposta (fire-and-forget) */
 export interface RequestEnvelope {
@@ -92,6 +98,12 @@ export type ServerMessage =
   | { t: 'pane.resync'; paneId: string }
   /** o daemon pede ao app que leve um recado a outra conexão; a resposta vem em relay.result */
   | { t: 'relay.request'; id: string; req: RelayOp }
+  /** daemon → janela: abrir e soltar o microfone */
+  | { t: 'mic.start'; paneId: string; micId: string }
+  | { t: 'mic.stop'; micId: string }
+  /** daemon → substituto do arecord */
+  | { t: 'mic.audio'; data: string }
+  | { t: 'mic.end'; reason: string | null }
 
 /** eventos que o processo principal do Electron entrega ao renderer */
 export type BridgeEvent =
