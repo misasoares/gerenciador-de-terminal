@@ -43,6 +43,15 @@ exec arecord "$@"
 `
 }
 
+/**
+ * O /etc/profile de algumas distribuições (Debian) redefine o PATH do zero. No primeiro prompt do bash, a pasta volta
+ * se tiver sumido, e o PROMPT_COMMAND volta a ser o que era.
+ */
+function keepOnPath(bin: string, original: string | undefined): string {
+  const restore = original ? `PROMPT_COMMAND=${shq(original)}; eval "$PROMPT_COMMAND"` : 'unset PROMPT_COMMAND'
+  return `case ":$PATH:" in *:${shq(bin)}:*) ;; *) PATH=${shq(bin)}:"$PATH" ;; esac; ${restore}`
+}
+
 /** grava o substituto e a configuração de som em <home>/mic e devolve o ambiente dos painéis com os dois */
 export function installMicShim(home: string, m: MicShim, env: Record<string, string>): Record<string, string> {
   const dir = path.join(home, 'mic')
@@ -53,5 +62,10 @@ export function installMicShim(home: string, m: MicShim, env: Record<string, str
   fs.writeFileSync(conf, ASOUND_CONF)
   fs.writeFileSync(shim, shimScript(bin, m), { mode: 0o755 })
   fs.chmodSync(shim, 0o755)
-  return { ...env, PATH: `${bin}:${env.PATH ?? '/usr/local/bin:/usr/bin:/bin'}`, ALSA_CONFIG_PATH: conf }
+  return {
+    ...env,
+    PATH: `${bin}:${env.PATH ?? '/usr/local/bin:/usr/bin:/bin'}`,
+    ALSA_CONFIG_PATH: conf,
+    PROMPT_COMMAND: keepOnPath(bin, env.PROMPT_COMMAND),
+  }
 }

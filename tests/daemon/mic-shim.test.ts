@@ -42,6 +42,19 @@ describe('substituto do arecord', () => {
     probe.kill()
   })
 
+  // o /etc/profile do Debian faz PATH="/usr/local/bin:/usr/bin:…", sem aproveitar o herdado
+  it.each([undefined, 'echo "do usuário"'])('sobrevive a um perfil que redefine o PATH (PROMPT_COMMAND herdado: %s)', (own) => {
+    const s = setup("it's dir")
+    fs.writeFileSync(path.join(s.root, '.bash_profile'), 'PATH=/usr/bin:/bin\n')
+    const env = installMicShim(s.home, { command: '/x', script: '/y' }, { ...s.base, ...(own ? { PROMPT_COMMAND: own } : {}) })
+    const r = spawnSync('/bin/bash', ['-il'], { env, encoding: 'utf8', timeout: 5000, input: 'command -v arecord\necho "PC=[$PROMPT_COMMAND]"\necho "P=$PATH"\n' })
+    const lines = r.stdout.split('\n')
+    expect(lines).toContain(s.shim)
+    expect(lines).toContain(`PC=[${own ?? ''}]`)
+    expect(lines).toContain(`P=${path.dirname(s.shim)}:/usr/bin:/bin`)
+    if (own) expect(lines.filter((l) => l === 'do usuário').length).toBeGreaterThan(1)
+  })
+
   it('outro uso vai para o arecord do sistema, com o som do sistema', () => {
     const s = setup()
     const sys = path.join(s.root, 'sys')
