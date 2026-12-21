@@ -12,6 +12,7 @@ import { APP_VERSION, BUILD_ID } from '../shared/build'
 import { buildCommand, suggestAccount, validateAccounts } from './accounts'
 import type { McpServerSpec } from './agent-profiles'
 import { MicBroker } from './mic'
+import { installMicShim, type MicShim } from './mic-shim'
 import { GitMonitor } from './git/monitor'
 import { writeImageMod } from './image-mod'
 import { checkTargets, CLAUDE_HOOK_EVENTS, CODEX_HOOK_EVENTS, hookCommand, hookScriptName, hookTargets, installHooks, shouldWriteHookScript, writeHookScript } from './hooks'
@@ -97,6 +98,8 @@ export interface DaemonOptions {
   nodeBinary?: string
   /** árvore de processos para saber de qual painel vem um MCP ou hook; null = não confere (testes que disparam hooks de fora) */
   snapshotProcs?: (() => Promise<Proc[]>) | null
+  /** daemon remoto: o ditado do Claude nos painéis usa o microfone do computador do usuário; ausente = nada muda */
+  mic?: MicShim
 }
 
 /** como retomar um painel vivo: a sessão em curso ou, se hibernada, a da hibernação */
@@ -176,6 +179,16 @@ export class Daemon {
   }
 
   private readonly mic = new MicBroker(() => this.server?.conns ?? [])
+
+  private withMic(env: Record<string, string>): Record<string, string> {
+    if (!this.o.mic) return env
+    try {
+      return installMicShim(this.o.home, this.o.mic, env)
+    } catch (e) {
+      console.error('ditado remoto indisponível', e) // disco cheio: os terminais abrem mesmo assim
+      return env
+    }
+  }
 
   private get mcpSpec(): McpServerSpec {
     return { configPath: this.mcpConfigPath, command: this.o.nodeBinary ?? process.execPath, args: [this.o.mcpScriptPath ?? path.join(__dirname, 'gt-mcp.js')], modDir: this.imageModDir }
@@ -308,7 +321,7 @@ export class Daemon {
       socketPath: this.o.socketPath,
       shell: this.o.shell,
       shellArgs: this.o.shellArgs,
-      baseEnv: buildPaneEnv(this.o.env ?? process.env),
+      baseEnv: this.withMic(buildPaneEnv(this.o.env ?? process.env)),
       fallbackCwd: this.o.userHome,
       onData: (id, data) => {
         for (const c of this.server?.conns ?? []) {

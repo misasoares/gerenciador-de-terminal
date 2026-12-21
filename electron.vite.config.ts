@@ -23,6 +23,7 @@ export default defineConfig({
           index: resolve(__dirname, 'src/main/index.ts'),
           daemon: resolve(__dirname, 'src/daemon/main.ts'),
           'gt-mcp': resolve(__dirname, 'src/mcp/server.ts'),
+          'gt-mic': resolve(__dirname, 'src/mic/main.ts'),
         },
       },
     },

@@ -59,6 +59,8 @@ async function main(): Promise<void> {
     usageRead: makeUsageReader({ userHome: os.homedir() }),
     machineMem: makeMemReader(),
     machinePs: snapshotPsDetail,
+    // GT_DEV só existe no daemon que o app sobe numa máquina remota (resources/remote-prepare.sh)
+    ...(process.platform === 'linux' && process.env.GT_DEV ? { mic: { command: process.execPath, script: path.join(__dirname, 'gt-mic.js') } } : {}),
     onShutdown: () => process.exit(0),
   })
   const bye = () => {

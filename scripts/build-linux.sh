@@ -20,9 +20,12 @@ rsync -a "$ROOT/out/" "$WORK/out/"
 echo "== 3/4 pacotes .deb, .rpm e AppImage (x64)"
 docker run --rm --platform linux/amd64 -v "$WORK":/work -w /work node:22-bookworm sh scripts/linux-container.sh package
 # o MCP do líder vem no pacote (rodar o binário x64 aqui não dá: sob emulação no Apple Silicon o Electron morre)
-npx --yes @electron/asar list "$WORK/dist/linux-unpacked/resources/app.asar" | grep -q "out/main/gt-mcp.js" \
-  || { echo "gt-mcp.js ausente do pacote"; exit 1; }
-echo "gt-mcp no pacote: ok"
+# e o gt-mic, que leva o microfone ao ditado das sessões remotas
+for js in gt-mcp gt-mic; do
+  npx --yes @electron/asar list "$WORK/dist/linux-unpacked/resources/app.asar" | grep -q "out/main/$js.js" \
+    || { echo "$js.js ausente do pacote"; exit 1; }
+  echo "$js no pacote: ok"
+done
 mkdir -p "$ROOT/dist"
 rm -f "$ROOT"/dist/*.deb "$ROOT"/dist/*.rpm "$ROOT"/dist/*.AppImage
 cp "$WORK"/dist/*.deb "$WORK"/dist/*.rpm "$WORK"/dist/*.AppImage "$ROOT/dist/"
