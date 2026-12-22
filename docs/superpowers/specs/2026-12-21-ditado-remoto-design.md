@@ -1,6 +1,6 @@
 # Ditado do Claude nas sessões por SSH: desenho
 
-Data: 2026-12-21. Estado: aguardando aprovação do usuário.
+Data: 2026-12-21. Estado: aprovado; validado pelo usuário no servidor em 2026-12-22.
 
 ## Por quê
 
