@@ -41,7 +41,7 @@ const api: GtApi = {
     upload: (localPaths) => ipcRenderer.invoke('gt:remotes:upload', localPaths),
   },
   mic: {
-    allow: () => ipcRenderer.invoke('gt:mic:allow'),
+    allow: (ask) => ipcRenderer.invoke('gt:mic:allow', ask),
     get: (id) => ipcRenderer.invoke('gt:mic:get', id),
     forget: (id) => ipcRenderer.invoke('gt:mic:forget', id),
   },

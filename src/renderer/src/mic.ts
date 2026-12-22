@@ -14,11 +14,34 @@ export interface MicView {
   text: string
 }
 
-const NOTICES: Record<Exclude<MicAllow, 'ok'>, string> = {
+const NOTICES: Record<Exclude<MicAllow, 'ok' | 'ask'>, string> = {
   asked: 'Microfone permitido: segure o espaço de novo',
   denied: 'Microfone não permitido para esta conexão',
   'os-denied': 'O macOS bloqueou o microfone: Ajustes › Privacidade e Segurança › Microfone',
   unsupported: 'O ditado remoto só funciona com o app no Mac',
+}
+
+/** tecla pressionada agora nesta janela */
+export class KeyHold {
+  private code: string | null = null
+  private waiting: (() => void)[] = []
+
+  down(code: string): void {
+    this.code = code
+  }
+
+  up(code: string): void {
+    if (code === this.code) this.clear()
+  }
+
+  clear(): void {
+    this.code = null
+    for (const ok of this.waiting.splice(0)) ok()
+  }
+
+  released(): Promise<void> {
+    return this.code === null ? Promise.resolve() : new Promise((ok) => void this.waiting.push(ok))
+  }
 }
 
 /** amostras de -1 a 1 → PCM de 16 bits little-endian, em base64 */
@@ -38,7 +61,10 @@ export interface MicDeps {
   looking(paneId: string): boolean
   lastKeyAt(paneId: string): number
   now(): number
-  allow(): Promise<MicAllow>
+  /** ask = false só consulta a resposta salva ('ask' = ainda não respondeu); true faz a pergunta */
+  allow(ask: boolean): Promise<MicAllow>
+  /** a tecla que o usuário segura subiu */
+  released(): Promise<void>
   /** abre o microfone e entrega pedaços de 100 ms; devolve como soltar */
   capture(onChunk: (s: Float32Array) => void): Promise<() => void>
   request(r: ClientRequest): Promise<unknown>
@@ -70,7 +96,15 @@ export class MicSession {
     }
     const a: Active = { paneId, micId, release: null, timer: null }
     this.active = a
-    const answer = await this.d.allow().catch((): MicAllow => 'denied')
+    let answer = await this.d.allow(false).catch((): MicAllow => 'denied')
+    if (answer === 'ask') {
+      // no macOS o espaço aciona o botão em foco: com a tecla pressionada, a pergunta se responderia sozinha
+      if (this.active === a) this.show({ paneId, recording: false, text: 'Solte o espaço para permitir o microfone' })
+      await this.d.released()
+      if (this.active && this.active !== a) return
+      answer = await this.d.allow(true).catch((): MicAllow => 'denied')
+    }
+    if (answer === 'ask') answer = 'denied'
     if (answer !== 'ok') return this.refuse(a, NOTICES[answer])
     if (this.active !== a) return
     let inFlight = 0

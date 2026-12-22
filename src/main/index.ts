@@ -455,12 +455,13 @@ ipcMain.handle('gt:remotes:remove', async (_e, machineId: string, clientId: stri
 })
 /** conexões com a pergunta do microfone na tela: insistir no espaço não abre outra */
 const micAsking = new Set<string>()
-ipcMain.handle('gt:mic:allow', async (e): Promise<MicAllow> => {
+ipcMain.handle('gt:mic:allow', async (e, ask: boolean): Promise<MicAllow> => {
   const ctx = ctxOf(e)
   if (process.platform !== 'darwin' || !ctx.remote) return 'unsupported'
   const saved = micAuth.get(ctx.key)
   if (saved === false) return 'denied'
   if (saved === null) {
+    if (!ask) return 'ask'
     if (micAsking.has(ctx.key)) return 'denied'
     micAsking.add(ctx.key)
     try {
@@ -476,7 +477,7 @@ ipcMain.handle('gt:mic:allow', async (e): Promise<MicAllow> => {
       const w = winOf(e)
       const shownAt = Date.now()
       const r = w ? await dialog.showMessageBox(w, opts) : await dialog.showMessageBox(opts)
-      // o espaço ainda está pressionado quando a pergunta aparece e pode acionar o botão: não vale como resposta
+      // a janela espera a tecla subir para perguntar; resposta rápida demais ainda é tecla, não escolha
       if (Date.now() - shownAt < 700) return 'denied'
       micAuth.set(ctx.key, r.response === 0)
       if (r.response !== 0) return 'denied'

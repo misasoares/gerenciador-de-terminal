@@ -1,5 +1,5 @@
 import type { BridgeEvent } from '../../shared/protocol'
-import { MicSession } from './mic'
+import { KeyHold, MicSession } from './mic'
 import { getUi, setUi, subscribeUi } from './store'
 
 /** microfone do computador em pedaços de 100 ms, mono a 16 kHz (o Chromium converte a taxa) */
@@ -29,11 +29,14 @@ export function noteKey(paneId: string): void {
   keys.set(paneId, Date.now())
 }
 
+const hold = new KeyHold()
+
 const session = new MicSession({
   looking: (paneId) => document.hasFocus() && getUi().focusedPaneId === paneId,
   lastKeyAt: (paneId) => keys.get(paneId) ?? 0,
   now: () => Date.now(),
-  allow: () => window.gt.mic.allow(),
+  allow: (ask) => window.gt.mic.allow(ask),
+  released: () => hold.released(),
   capture,
   request: (r) => window.gt.request(r),
   show: (mic) => setUi({ mic }),
@@ -46,6 +49,12 @@ export function startMic(): void {
     else if (e.t === 'mic.stop') session.stop(e.micId)
     else if (e.t === 'disconnected') session.disconnected()
   })
-  window.addEventListener('blur', () => session.checkFocus())
+  // na captura: o xterm não deixa todas as teclas chegarem ao fim
+  window.addEventListener('keydown', (e) => hold.down(e.code), true)
+  window.addEventListener('keyup', (e) => hold.up(e.code), true)
+  window.addEventListener('blur', () => {
+    hold.clear()
+    session.checkFocus()
+  })
   subscribeUi(() => session.checkFocus())
 }

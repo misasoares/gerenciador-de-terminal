@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MicAllow } from '../../src/shared/bridge'
 import type { ClientRequest } from '../../src/shared/protocol'
-import { KEY_WINDOW_MS, MAX_IN_FLIGHT, MAX_MS, MicSession, pcm16Base64, type MicDeps, type MicView } from '../../src/renderer/src/mic'
+import { KeyHold, KEY_WINDOW_MS, MAX_IN_FLIGHT, MAX_MS, MicSession, pcm16Base64, type MicDeps, type MicView } from '../../src/renderer/src/mic'
 
 beforeEach(() => void vi.useFakeTimers())
 afterEach(() => void vi.useRealTimers())
@@ -19,6 +19,7 @@ function rig(o: Partial<MicDeps> = {}) {
     lastKeyAt: () => t.keyAt,
     now: () => Date.now(),
     allow: async () => 'ok',
+    released: async () => {},
     capture: async (cb) => {
       t.captures++
       t.emit = cb
@@ -42,7 +43,63 @@ describe('pcm16Base64', () => {
   })
 })
 
+describe('KeyHold', () => {
+  it('espera a tecla pressionada subir; sem tecla, responde na hora', async () => {
+    const k = new KeyHold()
+    await k.released()
+    k.down('Space')
+    k.down('Space') // repetição de quem está segurando
+    const done = vi.fn()
+    void k.released().then(done)
+    k.up('KeyA')
+    await flush()
+    expect(done).not.toHaveBeenCalled()
+    k.up('Space')
+    await flush()
+    expect(done).toHaveBeenCalledOnce()
+  })
+
+  it('perder o foco conta como soltar: o keyup não chega mais', async () => {
+    const k = new KeyHold()
+    k.down('Space')
+    const done = vi.fn()
+    void k.released().then(done)
+    k.clear()
+    await flush()
+    expect(done).toHaveBeenCalledOnce()
+  })
+})
+
 describe('MicSession', () => {
+  it('só faz a pergunta depois que a tecla sobe, mesmo com a gravação já encerrada', async () => {
+    let release = () => {}
+    const allow = vi.fn(async (ask: boolean): Promise<MicAllow> => (ask ? 'asked' : 'ask'))
+    const r = rig({ allow, released: () => new Promise<void>((ok) => void (release = ok)) })
+    void r.s.start('p1', 'm1')
+    await flush()
+    expect(allow.mock.calls).toEqual([[false]])
+    expect(r.views.at(-1)?.text).toBe('Solte o espaço para permitir o microfone')
+    r.s.stop('m1')
+    release()
+    await flush()
+    expect(allow.mock.calls).toEqual([[false], [true]])
+    expect(r.views.at(-1)?.text).toBe('Microfone permitido: segure o espaço de novo')
+    expect(r.t.captures).toBe(0)
+  })
+
+  it('segurar de novo antes de soltar a primeira não faz duas perguntas', async () => {
+    const waits: (() => void)[] = []
+    const allow = vi.fn(async (ask: boolean): Promise<MicAllow> => (ask ? 'asked' : 'ask'))
+    const r = rig({ allow, released: () => new Promise<void>((ok) => void waits.push(ok)) })
+    void r.s.start('p1', 'm1')
+    await flush()
+    void r.s.start('p1', 'm2')
+    await flush()
+    waits.forEach((w) => w())
+    await flush()
+    expect(allow.mock.calls.filter(([ask]) => ask)).toHaveLength(1)
+  })
+
   it('grava, mostra o indicador e manda os pedaços', async () => {
     const r = rig()
     await r.s.start('p1', 'm1')

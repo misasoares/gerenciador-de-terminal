@@ -72,7 +72,7 @@ Só funciona com o app no Mac.
 
 - Ligue o ditado uma vez em cada usuário da máquina, com `/voice` no Claude. A conta precisa ter login do claude.ai.
 - Vale para terminais abertos depois da atualização. Nos antigos, abra a sessão de novo.
-- No primeiro uso de cada conexão, o app pergunta se ela pode usar o microfone. Responda e segure o espaço de novo.
+- No primeiro uso de cada conexão, solte o espaço: o app pergunta se ela pode usar o microfone. Responda e segure de novo.
   Para mudar a resposta: "Conectar a uma máquina remota…" → Perguntar de novo.
 - O painel mostra "● microfone" enquanto grava. O microfone fecha quando você solta o espaço, troca de painel ou de
   janela, perde a conexão ou passa de 10 minutos.

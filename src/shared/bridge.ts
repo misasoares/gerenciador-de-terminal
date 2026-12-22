@@ -23,8 +23,8 @@ export type WorkspaceCommand =
   | { t: 'open-file'; path: string; line: number | null }
   | { t: 'pick-file'; root: string }
 
-/** 'asked' = a pergunta acabou de ser respondida com sim (o foco mudou): é preciso segurar o espaço de novo */
-export type MicAllow = 'ok' | 'asked' | 'denied' | 'os-denied' | 'unsupported'
+/** 'asked' = a pergunta acabou de ser respondida com sim (o foco mudou): é preciso segurar o espaço de novo; 'ask' = falta perguntar */
+export type MicAllow = 'ok' | 'ask' | 'asked' | 'denied' | 'os-denied' | 'unsupported'
 
 export interface GtApi {
   request<T = unknown>(req: ClientRequest): Promise<T>
@@ -71,8 +71,8 @@ export interface GtApi {
   }
   /** microfone deste computador para o ditado das sessões remotas */
   mic: {
-    /** a conexão desta janela pode usar o microfone? Pergunta na primeira vez */
-    allow(): Promise<MicAllow>
+    /** a conexão desta janela pode usar o microfone? Sem resposta salva: ask = false devolve 'ask'; true pergunta */
+    allow(ask: boolean): Promise<MicAllow>
     /** resposta guardada de uma conexão; null = ainda não perguntou */
     get(connId: string): Promise<boolean | null>
     forget(connId: string): Promise<void>
