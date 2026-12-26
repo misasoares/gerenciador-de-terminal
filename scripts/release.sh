@@ -49,3 +49,5 @@ git tag "v$V"
 git push origin main "v$V"
 gh release create "v$V" "$OUT"/* --title "$V" --notes "$NOTES"
 echo "publicado: v$V"
+echo "== limpeza das releases locais antigas"
+sh scripts/limpar-releases.sh "$ROOT/dist" "$V" || echo "aviso: a limpeza falhou; a release já está publicada" >&2

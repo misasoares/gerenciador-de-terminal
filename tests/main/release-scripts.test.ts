@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
@@ -31,6 +32,34 @@ describe('release.sh: guardas antes de mexer em qualquer coisa', () => {
       expect(r.stderr).toMatch(/versão/)
     }
     expect(pkg()).toBe(before)
+  })
+})
+
+describe('limpeza das releases locais', () => {
+  const run = (dist: string, v: string) => spawnSync('sh', ['scripts/limpar-releases.sh', dist, v], { cwd: ROOT, encoding: 'utf8' })
+  const withDist = (fn: (dist: string) => void) => {
+    const dist = fs.mkdtempSync(path.join(os.tmpdir(), 'gt dist-'))
+    try {
+      for (const d of ['release-0.9.0', 'release-0.16.2', 'release-0.17.0', 'mac-arm64']) {
+        fs.mkdirSync(path.join(dist, d))
+        fs.writeFileSync(path.join(dist, d, 'x'), '')
+      }
+      fn(dist)
+    } finally {
+      fs.rmSync(dist, { recursive: true, force: true })
+    }
+  }
+  it('mantém só a versão informada e o resto do dist', () => {
+    withDist((dist) => {
+      expect(run(dist, '0.17.0').status).toBe(0)
+      expect(fs.readdirSync(dist).sort()).toEqual(['mac-arm64', 'release-0.17.0'])
+    })
+  })
+  it('versão a manter não existe → erro e nada apagado', () => {
+    withDist((dist) => {
+      expect(run(dist, '0.18.0').status).not.toBe(0)
+      expect(fs.readdirSync(dist)).toHaveLength(4)
+    })
   })
 })
 

@@ -31,7 +31,7 @@ Antes de rodar, confira (o script também barra os 4 primeiros):
 5. O repositório precisa ser público, senão os apps não enxergam a release (falham em silêncio). Tornar público é irreversível: só com confirmação explícita, depois de varrer o histórico por segredos.
 6. Apague `dist/mac*` velhos de outra arquitetura (o script pega o primeiro `dist/mac*`).
 
-O que o script faz: `npm test` → muda a versão no `package.json` → `npm run pack` (Mac, assinado) → zip `gerenciador-de-terminal-<v>-mac-<arch>.zip` → `scripts/build-linux.sh` (AppImage/.deb/.rpm, testa instalação em Debian e Fedora) → `SHA256SUMS` → commit `chore(release): <v>` → tag `v<v>` → push de main e da tag → `gh release create` com as notas.
+O que o script faz: `npm test` → muda a versão no `package.json` → `npm run pack` (Mac, assinado) → zip `gerenciador-de-terminal-<v>-mac-<arch>.zip` → `scripts/build-linux.sh` (AppImage/.deb/.rpm, testa instalação em Debian e Fedora) → `SHA256SUMS` → commit `chore(release): <v>` → tag `v<v>` → push de main e da tag → `gh release create` com as notas → apaga as `dist/release-*` antigas (`scripts/limpar-releases.sh`; fica só a versão recém-publicada).
 - Demora: ~10–15 min. Rode em segundo plano e leia o fim do log.
 - É publicação externa (push + release pública): confirme com o usuário antes de rodar.
 - Notas: geradas dos assuntos dos commits desde a última tag (`feat:` → "Novo", `fix:` → "Corrigido"; o resto é ignorado). Commits semânticos em português viram o texto que o usuário final lê em "Ver novidades".
